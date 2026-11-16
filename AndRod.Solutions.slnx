@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AndRod.Solutions.Base/AndRod.Solutions.Base.csproj" />
+    <Project Path="src/AndRod.Solutions.Domain/AndRod.Solutions.Domain.csproj" />
+    <Project Path="src/AndRod.Solutions.Infrastructure/AndRod.Solutions.AndRod.Solutions.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/AndRod.Solutions.Base.Tests/AndRod.Solutions.Base.Tests.csproj" />
+    <Project Path="test/AndRod.Solutions.Domain.Tests/AndRod.Solutions.Domain.Tests.csproj" />
+    <Project Path="test/AndRod.Solutions.Infrastructure.Tests/AndRod.Solutions.Infrastructure.Tests.csproj" />
+  </Folder>
+</Solution>
