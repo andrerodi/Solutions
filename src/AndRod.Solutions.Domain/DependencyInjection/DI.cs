@@ -1,4 +1,4 @@
-using AndRod.Solutions.Domain.VariableEndpoints;
+using AndRod.Solutions.Domain.DataSources;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -9,7 +9,7 @@ public static class DI
     public static IServiceCollection AddDomainServices(this IServiceCollection services)
     {
         // Add validators
-        services.AddValidatorsFromAssemblyContaining<EndpointSourceValidator>(
+        services.AddValidatorsFromAssemblyContaining<DataSourceValidator>(
             includeInternalTypes: true
         );
 

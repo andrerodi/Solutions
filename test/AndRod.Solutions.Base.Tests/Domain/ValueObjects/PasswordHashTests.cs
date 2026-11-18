@@ -19,14 +19,38 @@ public class PasswordHashTests
         Assert.Equal("hashed", result.Value.Value);
     }
 
-    [Fact(Skip = "Known bug: FluentValidation throws on a null root model, so Create(null) throws instead of returning Invalid.")]
+    [Fact]
     public void Create_NullPassword_ReturnsInvalidAndDoesNotHash()
     {
         Result<PasswordHash> result = PasswordHash.Create(null!, _hasher);
 
         Assert.Equal(ResultStatus.Invalid, result.Status);
-        Assert.Contains(result.ValidationErrors, e => e.ErrorMessage == "Password is required.");
+        ValidationError error = Assert.Single(result.ValidationErrors);
+        Assert.Equal("Password is required.", error.ErrorMessage);
         _hasher.DidNotReceiveWithAnyArgs().Hash(default!);
+    }
+
+    [Fact]
+    public void Create_EmptyPassword_ReturnsInvalidPointingToEmptyAndDoesNotHash()
+    {
+        Result<PasswordHash> result = PasswordHash.Create(string.Empty, _hasher);
+
+        Assert.Equal(ResultStatus.Invalid, result.Status);
+        Assert.Contains(
+            result.ValidationErrors,
+            e =>
+                e.ErrorMessage
+                == "Password must not be empty. Use PasswordHash.Empty for an intentionally empty password."
+        );
+        _hasher.DidNotReceiveWithAnyArgs().Hash(default!);
+    }
+
+    [Fact]
+    public void Empty_HasEmptyValueAndIsASingleton()
+    {
+        Assert.Equal(string.Empty, PasswordHash.Empty.Value);
+        Assert.Same(PasswordHash.Empty, PasswordHash.Empty);
+        Assert.Equal(PasswordHash.Empty, PasswordHash.FromHash(string.Empty));
     }
 
     [Theory]
@@ -37,6 +61,36 @@ public class PasswordHashTests
         _hasher.Verify("secret", "hashed").Returns(verified);
 
         Assert.Equal(verified, PasswordHash.FromHash("hashed").Matches("secret", _hasher));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void Empty_MatchesMissingPassword_WithoutCallingHasher(string? input)
+    {
+        Assert.True(PasswordHash.Empty.Matches(input, _hasher));
+        _hasher.DidNotReceiveWithAnyArgs().Verify(default!, default!);
+    }
+
+    [Fact]
+    public void Empty_RejectsSuppliedPassword_WithoutCallingHasher()
+    {
+        Assert.False(PasswordHash.Empty.Matches("secret", _hasher));
+        _hasher.DidNotReceiveWithAnyArgs().Verify(default!, default!);
+    }
+
+    [Fact]
+    public void NonEmptyHash_RejectsNullPassword_WithoutCallingHasher()
+    {
+        Assert.False(PasswordHash.FromHash("hashed").Matches(null, _hasher));
+        _hasher.DidNotReceiveWithAnyArgs().Verify(default!, default!);
+    }
+
+    [Fact]
+    public void IsEmpty_IsTrueOnlyForEmpty()
+    {
+        Assert.True(PasswordHash.Empty.IsEmpty);
+        Assert.False(PasswordHash.FromHash("hashed").IsEmpty);
     }
 
     [Fact]
@@ -78,6 +132,13 @@ public class Argon2PasswordHasherTests
 
         Assert.True(_hasher.Verify("secret", hash));
         Assert.False(_hasher.Verify("wrong", hash));
+    }
+
+    [Fact]
+    public void Empty_WithRealHasher_MatchesOnlyEmptyPassword()
+    {
+        Assert.True(PasswordHash.Empty.Matches(string.Empty, _hasher));
+        Assert.False(PasswordHash.Empty.Matches("secret", _hasher));
     }
 
     [Fact]

@@ -1,0 +1,75 @@
+using System.Text.RegularExpressions;
+using FluentValidation;
+
+namespace AndRod.Solutions.Domain.DataSources.OpcUa;
+
+/// <summary>
+/// Represents an OPC UA variable endpoint in the domain model.
+/// </summary>
+public sealed class OpcUaDataSourceVariable : DataSourceVariable
+{
+    private OpcUaDataSourceVariable() { } // EF
+
+    private OpcUaDataSourceVariable(string path)
+        : base(path) { }
+
+    /// <summary>
+    /// Creates a new instance of <see cref="OpcUaDataSourceVariable"/> with the specified path.
+    /// </summary>
+    /// <param name="path">The path of the OPC UA variable endpoint.</param>
+    /// <returns>A new instance of <see cref="OpcUaDataSourceVariable"/>.</returns>
+    public static OpcUaDataSourceVariable Create(string path)
+    {
+        return new OpcUaDataSourceVariable(path);
+    }
+}
+
+/// <summary>
+/// Validator for <see cref="OpcUaDataSourceVariable"/> instances,
+/// ensuring that the path is a valid OPC UA NodeId string
+/// (OPC 10000-6, §5.3.1.10): <c>[ns=&lt;index&gt;;|nsu=&lt;uri&gt;;]&lt;type&gt;=&lt;identifier&gt;</c>.
+/// </summary>
+/// <remarks>
+/// Server time: ns=0;i=2258 — Server/ServerStatus/CurrentTime
+/// A device temperature: ns=2;s=Machine1.Temperature
+/// A motor speed: ns=2;s=Machine1.Motor.Speed
+/// A tank level: ns=2;s=Tank01.Level
+/// A boolean machine state: ns=2;s=Machine1.Running
+/// </remarks>
+internal sealed partial class OpcUaDataSourceVariableValidator
+    : AbstractValidator<OpcUaDataSourceVariable>
+{
+    private const string OPC_UA_NODE_ID_PATTERN = """
+        ^
+        (?:                                       # optional namespace prefix
+            ns=(?:6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[1-9][0-9]{0,3}|0);  # UInt16 index
+          | nsu=[^;]+;                            # namespace URI (';' must be escaped as %3B)
+        )?
+        (?:
+            i=(?:429496729[0-5]|42949672[0-8][0-9]|4294967[01][0-9]{2}|429496[0-6][0-9]{3}|42949[0-5][0-9]{4}
+                |4294[0-8][0-9]{5}|429[0-3][0-9]{6}|42[0-8][0-9]{7}|4[01][0-9]{8}|[1-3][0-9]{9}|[1-9][0-9]{0,8}|0)  # UInt32
+          | s=.+                                  # string identifier
+          | g=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}  # GUID
+          | b=(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{4}|[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{2}==)  # ByteString (Base64)
+        )
+        $
+        """;
+
+    [GeneratedRegex(
+        OPC_UA_NODE_ID_PATTERN,
+        RegexOptions.IgnorePatternWhitespace | RegexOptions.CultureInvariant
+    )]
+    private static partial Regex OpcUaNodeIdRegex();
+
+    public OpcUaDataSourceVariableValidator(
+        IValidator<DataSourceVariable> variableEndpointValidator
+    )
+    {
+        // Use base validator
+        Include(variableEndpointValidator);
+
+        RuleFor(endpoint => endpoint.Path)
+            .Matches(OpcUaNodeIdRegex())
+            .WithMessage("The path must be a valid OPC UA variable endpoint path.");
+    }
+}

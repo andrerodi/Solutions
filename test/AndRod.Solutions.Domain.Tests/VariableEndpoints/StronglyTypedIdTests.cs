@@ -1,4 +1,4 @@
-using AndRod.Solutions.Domain.VariableEndpoints;
+using AndRod.Solutions.Domain.DataSources;
 
 namespace AndRod.Solutions.Domain.Tests.VariableEndpoints;
 
@@ -7,31 +7,31 @@ public class StronglyTypedIdTests
     [Fact]
     public void EndpointSourceId_New_IsInitializedVersion7AndUnique()
     {
-        EndpointSourceId id = EndpointSourceId.New();
+        DataSourceId id = DataSourceId.New();
 
         Assert.True(id.IsInitialized());
         Assert.Equal(7, id.Value.Version);
-        Assert.NotEqual(id, EndpointSourceId.New());
+        Assert.NotEqual(id, DataSourceId.New());
     }
 
     [Fact]
     public void EndpointSourceConfigurationId_New_IsInitializedVersion7AndUnique()
     {
-        EndpointSourceConfigurationId id = EndpointSourceConfigurationId.New();
+        DataSourceConfigurationId id = DataSourceConfigurationId.New();
 
         Assert.True(id.IsInitialized());
         Assert.Equal(7, id.Value.Version);
-        Assert.NotEqual(id, EndpointSourceConfigurationId.New());
+        Assert.NotEqual(id, DataSourceConfigurationId.New());
     }
 
     [Fact]
     public void VariableEndpointId_New_IsInitializedVersion7AndUnique()
     {
-        VariableEndpointId id = VariableEndpointId.New();
+        DataSourceVariableId id = DataSourceVariableId.New();
 
         Assert.True(id.IsInitialized());
         Assert.Equal(7, id.Value.Version);
-        Assert.NotEqual(id, VariableEndpointId.New());
+        Assert.NotEqual(id, DataSourceVariableId.New());
     }
 
     [Fact]
@@ -39,6 +39,6 @@ public class StronglyTypedIdTests
     {
         Guid guid = Guid.CreateVersion7();
 
-        Assert.Equal(EndpointSourceId.From(guid), EndpointSourceId.From(guid));
+        Assert.Equal(DataSourceId.From(guid), DataSourceId.From(guid));
     }
 }
