@@ -45,4 +45,11 @@ internal sealed record TestOpcUaServerOptions
     /// and the variable <see cref="TestNodeManager.POSITION_NAME"/> of it with the value <c>{ X = 1.5, Y = -2.5 }</c>.
     /// </summary>
     public bool IncompleteStructure { get; init; }
+
+    /// <summary>
+    /// Adds the variable <see cref="TestNodeManager.MOTOR_NAME"/> as a Siemens S7-1500 exposes a struct: a variable
+    /// whose members are child variables, <c>Speed</c> (Double, 1200) and <c>Running</c> (Boolean, true), with a
+    /// <c>Diagnostics</c> member that the user may not read.
+    /// </summary>
+    public bool StructureWithMembers { get; init; }
 }

@@ -1,0 +1,24 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+    <UserSecretsId>5124ab42-21b4-4fc0-a5ad-0496450e1bd6</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MudBlazor" Version="9.14.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AndRod.Solutions.Base\AndRod.Solutions.Base.csproj" />
+    <ProjectReference Include="..\AndRod.Solutions.Domain\AndRod.Solutions.Domain.csproj" />
+    <ProjectReference Include="..\AndRod.Solutions.Application\AndRod.Solutions.Application.csproj" />
+    <ProjectReference Include="..\AndRod.Solutions.Infrastructure\AndRod.Solutions.Infrastructure.csproj" />
+    <ProjectReference Include="..\AndRod.Solutions.Infrastructure.OpcUa\AndRod.Solutions.Infrastructure.OpcUa.csproj" />
+    <ProjectReference Include="..\AndRod.Solutions.Infrastructure.Mqtt\AndRod.Solutions.Infrastructure.Mqtt.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -15,6 +15,9 @@ internal sealed class TestNodeManager : CustomNodeManager2
     /// <summary>The variable of <see cref="TestOpcUaServerOptions.IncompleteStructure"/>.</summary>
     public const string POSITION_NAME = "Position";
 
+    /// <summary>The variable of <see cref="TestOpcUaServerOptions.StructureWithMembers"/>.</summary>
+    public const string MOTOR_NAME = "Motor";
+
     private readonly TestOpcUaServerOptions _options;
     private readonly Dictionary<string, BaseDataVariableState> _variables = [];
 
@@ -72,6 +75,11 @@ internal sealed class TestNodeManager : CustomNodeManager2
             if (_options.IncompleteStructure)
             {
                 AddIncompleteStructure(folder, externalReferences);
+            }
+
+            if (_options.StructureWithMembers)
+            {
+                AddStructureWithMembers(folder);
             }
 
             AddPredefinedNode(SystemContext, folder);
@@ -170,16 +178,40 @@ internal sealed class TestNodeManager : CustomNodeManager2
         );
     }
 
-    private void AddVariable(FolderState folder, TestVariable definition)
+    /// <summary>See <see cref="TestOpcUaServerOptions.StructureWithMembers"/>.</summary>
+    private void AddStructureWithMembers(FolderState folder)
     {
-        BaseDataVariableState variable = new(folder)
+        BaseDataVariableState motor = AddVariable(
+            folder,
+            new TestVariable(MOTOR_NAME, DataTypeIds.Structure, Variant.Null)
+        );
+        AddVariable(motor, $"{MOTOR_NAME}.Speed", new TestVariable("Speed", DataTypeIds.Double, 1200.0));
+        AddVariable(motor, $"{MOTOR_NAME}.Running", new TestVariable("Running", DataTypeIds.Boolean, true));
+        BaseDataVariableState diagnostics = AddVariable(
+            motor,
+            $"{MOTOR_NAME}.Diagnostics",
+            new TestVariable("Diagnostics", DataTypeIds.String, "secret")
+        );
+        diagnostics.AccessLevel = AccessLevels.None;
+        diagnostics.UserAccessLevel = AccessLevels.None;
+    }
+
+    private BaseDataVariableState AddVariable(FolderState folder, TestVariable definition)
+    {
+        return AddVariable(folder, definition.Name, definition);
+    }
+
+    /// <param name="key">The name to change its value by, and the node id below the folder.</param>
+    private BaseDataVariableState AddVariable(BaseInstanceState parent, string key, TestVariable definition)
+    {
+        BaseDataVariableState variable = new(parent)
         {
             SymbolicName = definition.Name,
-            NodeId = new NodeId($"{FOLDER_NAME}.{definition.Name}", TestNamespaceIndex),
+            NodeId = new NodeId($"{FOLDER_NAME}.{key}", TestNamespaceIndex),
             BrowseName = new QualifiedName(definition.Name, TestNamespaceIndex),
             DisplayName = new LocalizedText(definition.Name),
             TypeDefinitionId = VariableTypeIds.BaseDataVariableType,
-            ReferenceTypeId = ReferenceTypeIds.Organizes,
+            ReferenceTypeId = parent is FolderState ? ReferenceTypeIds.Organizes : ReferenceTypeIds.HasComponent,
             DataType = definition.DataType,
             ValueRank = definition.ValueRank,
             AccessLevel = AccessLevels.CurrentReadOrWrite,
@@ -189,7 +221,9 @@ internal sealed class TestNodeManager : CustomNodeManager2
             Timestamp = DateTime.UtcNow,
         };
 
-        folder.AddChild(variable);
-        _variables.Add(definition.Name, variable);
+        parent.AddChild(variable);
+        _variables.Add(key, variable);
+
+        return variable;
     }
 }

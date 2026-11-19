@@ -35,6 +35,15 @@ public interface IDataSourceConnector : IAsyncDisposable
     /// <exception cref="InvalidOperationException">The connector is not connected.</exception>
     IAsyncEnumerable<DataPoint> SubscribeAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Returns the whole address space of the source as a tree, so a user can select the nodes to read, including
+    /// structures and the members of a structure the source exposes as nodes of their own.
+    /// </summary>
+    /// <returns>
+    /// The tree, or <see cref="ResultStatus.Unavailable"/> if not connected or the source cannot be browsed.
+    /// </returns>
+    Task<Result<DataSourceBrowseResult>> BrowseAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Closes the connection. Does nothing if not connected.</summary>
     Task DisconnectAsync(CancellationToken cancellationToken = default);
 }

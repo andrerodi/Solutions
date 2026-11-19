@@ -242,6 +242,41 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
         }
     }
 
+    public async Task<Result<DataSourceBrowseResult>> BrowseAsync(
+        CancellationToken cancellationToken = default
+    )
+    {
+        OpcUaSession? opcUaSession = Volatile.Read(ref _lease)?.Session;
+
+        if (opcUaSession is { IsOutdated: true })
+        {
+            opcUaSession = await RenewSessionAsync(opcUaSession, retry: false, cancellationToken);
+        }
+
+        if (opcUaSession is null)
+        {
+            return Result.Unavailable("Not connected to the OPC UA server.");
+        }
+
+        try
+        {
+            return await OpcUaAddressSpaceBrowser.BrowseAsync(opcUaSession.Session, _logger, cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(
+                ex,
+                "Could not browse OPC UA server {EndpointUrl} of data source {SourceName}.",
+                _source.Configuration.EndpointUrl,
+                _source.Name
+            );
+
+            return Result.Unavailable(
+                $"Could not browse OPC UA server '{_source.Configuration.EndpointUrl}': {ex.Message}"
+            );
+        }
+    }
+
     /// <summary>
     /// Subscribes to the variables of the data source, yielding a stream of values as
     /// <see cref="DataPoint"/>s. The subscription is deleted when the enumeration ends or on <see cref="DisconnectAsync"/>.
