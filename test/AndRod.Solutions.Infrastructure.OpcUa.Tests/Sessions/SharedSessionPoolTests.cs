@@ -9,6 +9,7 @@ public class SharedSessionPoolTests
     {
         public string Key { get; } = key;
         public int CloseCount { get; set; }
+        public bool IsOutdated { get; set; }
     }
 
     private readonly List<FakeSession> _closed = [];
@@ -27,7 +28,8 @@ public class SharedSessionPoolTests
 
                 return ValueTask.CompletedTask;
             },
-            NullLogger.Instance
+            NullLogger.Instance,
+            session => session.IsOutdated
         );
     }
 
@@ -268,6 +270,25 @@ public class SharedSessionPoolTests
 
         Assert.True(pool.Retire("server-a", lease.Session));
         Assert.False(pool.Retire("server-a", lease.Session));
+    }
+
+    [Fact]
+    public async Task AcquireAsync_OutdatedSessionNotRetired_ConnectsNewAndClosesOldWithItsLastLease()
+    {
+        await using SharedSessionPool<string, FakeSession> pool = CreatePool();
+        var old = await pool.AcquireAsync("server-a", Connect("server-a"), TestContext.Current.CancellationToken);
+        old.Session.IsOutdated = true; // without Retire, e.g. it became outdated while still connecting
+
+        await using var renewed = await pool.AcquireAsync("server-a", Connect("server-a"), TestContext.Current.CancellationToken);
+
+        Assert.NotSame(old.Session, renewed.Session);
+        Assert.Equal(0, old.Session.CloseCount);
+
+        await old.DisposeAsync();
+
+        Assert.Equal(1, old.Session.CloseCount);
+        Assert.Equal(0, renewed.Session.CloseCount);
+        Assert.Equal(1, pool.LeaseCount("server-a"));
     }
 
     [Fact]

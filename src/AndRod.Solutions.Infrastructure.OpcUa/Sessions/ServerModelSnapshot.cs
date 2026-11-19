@@ -34,10 +34,11 @@ internal sealed record ServerModelSnapshot(
     {
         ArgumentNullException.ThrowIfNull(session);
 
-        using ComplexTypeSystem types = ComplexTypeSystemClientExtensions.Create(
-            session,
-            session.MessageContext.Telemetry
+        // Completes structure definitions some servers leave incomplete, which the type system would skip.
+        using CompletingComplexTypeResolver resolver = new(
+            new NodeCacheResolver(session, session.MessageContext.Telemetry)
         );
+        using ComplexTypeSystem types = new(resolver, session.MessageContext.Telemetry);
 
         await types.LoadAsync(ct: cancellationToken);
 
@@ -69,33 +70,11 @@ internal sealed record ServerModelSnapshot(
             .. ids.Select(id => new ReadValueId { NodeId = id, AttributeId = Attributes.DataTypeDefinition }),
         ];
 
-        List<DataValue> results = new(nodesToRead.Length);
-        uint maxNodesPerRead = session.OperationLimits.MaxNodesPerRead;
-        int chunkSize = maxNodesPerRead is > 0 and < int.MaxValue ? (int)maxNodesPerRead : nodesToRead.Length;
-
-        foreach (ReadValueId[] chunk in nodesToRead.Chunk(Math.Max(chunkSize, 1)))
-        {
-            ReadResponse response = await session.ReadAsync(
-                null,
-                0,
-                TimestampsToReturn.Neither,
-                chunk,
-                cancellationToken
-            );
-
-            if (response.Results.Count != chunk.Length)
-            {
-                throw new ServiceResultException(
-                    StatusCodes.BadUnexpectedError,
-                    $"OPC UA server returned {response.Results.Count} values for {chunk.Length} nodes."
-                );
-            }
-
-            foreach (DataValue result in response.Results)
-            {
-                results.Add(result);
-            }
-        }
+        IReadOnlyList<DataValue> results = await session.ReadInChunksAsync(
+            nodesToRead,
+            TimestampsToReturn.Neither,
+            cancellationToken
+        );
 
         if (
             !StatusCode.IsGood(results[0].StatusCode)

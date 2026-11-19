@@ -148,21 +148,6 @@ public class EndpointSourceValidatorTests
     }
 
     [Fact]
-    public void DuplicateVariableEndpointPaths_ReportsError()
-    {
-        OpcUaDataSource source = Builders.OpcUaSource();
-        source.AddVariableEndpoint(OpcUaDataSourceVariable.Create(Builders.VALID_OPC_UA_PATH));
-        source.AddVariableEndpoint(OpcUaDataSourceVariable.Create(Builders.VALID_OPC_UA_PATH));
-
-        ValidationResult result = _validator.Validate(source);
-
-        Assert.Contains(
-            result.Errors,
-            e => e.ErrorMessage.StartsWith("Variable endpoints must not contain duplicate values.")
-        );
-    }
-
-    [Fact]
     public void InvalidVariableEndpoint_ReportsError()
     {
         OpcUaDataSource source = Builders.OpcUaSource();
@@ -241,5 +226,28 @@ public class OpcUaEndpointSourceConfigurationValidatorTests
 
         Assert.Contains(result.Errors, e => e.ErrorMessage == "Security policy is required.");
         Assert.Contains(result.Errors, e => e.ErrorMessage == "User name is required.");
+    }
+}
+
+public class OpcUaEndpointSourceValidatorTests
+{
+    private readonly OpcUaDataSourceValidator _validator = new(
+        new DataSourceValidator(new InlineValidator<IAggregateRoot>()),
+        new OpcUaEndpointSourceConfigurationValidator(new InlineValidator<DataSourceConfiguration>())
+    );
+
+    [Fact]
+    public void InvalidVariable_ReportsEachErrorOnce()
+    {
+        OpcUaDataSource source = Builders.OpcUaSource();
+        source.AddVariableEndpoint(OpcUaDataSourceVariable.Create("ab"));
+
+        ValidationResult result = _validator.Validate(source);
+
+        Assert.Single(result.Errors, e => e.ErrorMessage == "Path must be at least 3 characters long.");
+        Assert.Single(
+            result.Errors,
+            e => e.ErrorMessage == "The path must be a valid OPC UA variable endpoint path."
+        );
     }
 }

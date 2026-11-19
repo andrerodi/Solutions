@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Opc.Ua;
 using Opc.Ua.Server;
 
@@ -10,6 +11,9 @@ namespace AndRod.Solutions.Infrastructure.OpcUa.IntegrationTests.Server;
 internal sealed class TestNodeManager : CustomNodeManager2
 {
     public const string FOLDER_NAME = "Machine1";
+
+    /// <summary>The variable of <see cref="TestOpcUaServerOptions.IncompleteStructure"/>.</summary>
+    public const string POSITION_NAME = "Position";
 
     private readonly TestOpcUaServerOptions _options;
     private readonly Dictionary<string, BaseDataVariableState> _variables = [];
@@ -65,6 +69,11 @@ internal sealed class TestNodeManager : CustomNodeManager2
                 AddVariable(folder, variable);
             }
 
+            if (_options.IncompleteStructure)
+            {
+                AddIncompleteStructure(folder, externalReferences);
+            }
+
             AddPredefinedNode(SystemContext, folder);
         }
     }
@@ -95,6 +104,71 @@ internal sealed class TestNodeManager : CustomNodeManager2
     /// </remarks>
     public int DataSourceSubscriptionCount =>
         Server.SubscriptionManager.GetSubscriptions().Count - SessionCount;
+
+    /// <summary>See <see cref="TestOpcUaServerOptions.IncompleteStructure"/>.</summary>
+    private void AddIncompleteStructure(
+        FolderState folder,
+        IDictionary<NodeId, IList<IReference>> externalReferences
+    )
+    {
+        const string typeName = "PositionDataType";
+        NodeId typeId = new(typeName, TestNamespaceIndex);
+        NodeId encodingId = new($"{typeName}.DefaultBinary", TestNamespaceIndex);
+
+        DataTypeState dataType = new()
+        {
+            SymbolicName = typeName,
+            NodeId = typeId,
+            BrowseName = new QualifiedName(typeName, TestNamespaceIndex),
+            DisplayName = new LocalizedText(typeName),
+            SuperTypeId = DataTypeIds.Structure,
+            IsAbstract = false,
+            // Without BaseDataType and DefaultEncodingId, which the client's type system requires.
+            DataTypeDefinition = new ExtensionObject(
+                new StructureDefinition
+                {
+                    StructureType = StructureType.Structure,
+                    Fields =
+                    [
+                        new StructureField { Name = "X", DataType = DataTypeIds.Double, ValueRank = ValueRanks.Scalar },
+                        new StructureField { Name = "Y", DataType = DataTypeIds.Double, ValueRank = ValueRanks.Scalar },
+                    ],
+                },
+                copy: false
+            ),
+        };
+        dataType.AddReference(ReferenceTypeIds.HasEncoding, false, encodingId);
+        AddExternalReference(
+            DataTypeIds.Structure,
+            ReferenceTypeIds.HasSubtype,
+            false,
+            typeId,
+            externalReferences
+        );
+
+        BaseObjectState encoding = new(null)
+        {
+            SymbolicName = "DefaultBinary",
+            NodeId = encodingId,
+            BrowseName = new QualifiedName(BrowseNames.DefaultBinary),
+            DisplayName = new LocalizedText(BrowseNames.DefaultBinary),
+            TypeDefinitionId = ObjectTypeIds.DataTypeEncodingType,
+        };
+        encoding.AddReference(ReferenceTypeIds.HasEncoding, true, typeId);
+
+        AddPredefinedNode(SystemContext, dataType);
+        AddPredefinedNode(SystemContext, encoding);
+
+        // The binary encoding of { X = 1.5, Y = -2.5 }: the fields in order, as little-endian doubles.
+        byte[] body = new byte[2 * sizeof(double)];
+        BinaryPrimitives.WriteDoubleLittleEndian(body, 1.5);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(sizeof(double)), -2.5);
+
+        AddVariable(
+            folder,
+            new TestVariable(POSITION_NAME, typeId, new ExtensionObject(encodingId, ByteString.From(body)))
+        );
+    }
 
     private void AddVariable(FolderState folder, TestVariable definition)
     {

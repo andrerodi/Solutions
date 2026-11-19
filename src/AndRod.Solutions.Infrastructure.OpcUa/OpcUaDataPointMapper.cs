@@ -53,7 +53,8 @@ internal static class OpcUaDataPointMapper
         );
     }
 
-    private static DateTimeOffset SourceTimestamp(DataValue dataValue, DateTimeOffset fallback)
+    /// <summary>The source timestamp, else the server timestamp, else <paramref name="fallback"/>.</summary>
+    public static DateTimeOffset SourceTimestamp(DataValue dataValue, DateTimeOffset fallback)
     {
         if (!dataValue.SourceTimestamp.IsNull)
         {

@@ -75,7 +75,10 @@ public sealed class DataTargetPersistenceTests : IDisposable
     {
         MqttDataTarget mqtt = MqttDataTarget.Create(
             "Mqtt Broker",
-            MqttDataTargetConfiguration.Create(new Uri("mqtt://broker.local:1883"), "plant/line1")
+            MqttDataTargetConfiguration.Create(
+                new Uri("mqtt://broker.local:1883"),
+                [MqttTopicLevel.Literal("plant"), MqttTopicLevel.SourceId, MqttTopicLevel.Path]
+            )
         );
         RabbitMqDataTarget rabbitMq = NewRabbitMqTarget();
         await SaveAsync(mqtt, rabbitMq);
@@ -84,12 +87,37 @@ public sealed class DataTargetPersistenceTests : IDisposable
 
         MqttDataTarget loadedMqtt = Assert.IsType<MqttDataTarget>(await LoadAsync(db, mqtt.Id));
         Assert.Equal(new Uri("mqtt://broker.local:1883"), loadedMqtt.Configuration.BrokerUrl);
-        Assert.Equal("plant/line1", loadedMqtt.Configuration.Topic);
+        Assert.Equal(
+            [MqttTopicLevel.Literal("plant"), MqttTopicLevel.SourceId, MqttTopicLevel.Path],
+            loadedMqtt.Configuration.TopicLevels
+        );
 
         RabbitMqDataTarget loadedRabbitMq = Assert.IsType<RabbitMqDataTarget>(
             await LoadAsync(db, rabbitMq.Id)
         );
         Assert.Equal(RabbitMqUrl, loadedRabbitMq.Configuration.BrokerUrl);
+    }
+
+    [Fact]
+    public async Task MqttTopicLevels_AreStoredAsJsonWithKindNames()
+    {
+        await SaveAsync(
+            MqttDataTarget.Create(
+                "Mqtt Broker",
+                MqttDataTargetConfiguration.Create(
+                    new Uri("mqtt://broker.local"),
+                    [MqttTopicLevel.Literal("plant"), MqttTopicLevel.VariableId]
+                )
+            )
+        );
+
+        await using AppDbContext db = _db.CreateContext();
+        string table = db.Model.FindEntityType(typeof(DataTargetConfiguration))!.GetTableName()!;
+        string json = await db
+            .Database.SqlQueryRaw<string>($"SELECT \"TopicLevels\" AS \"Value\" FROM \"{table}\"")
+            .SingleAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("""[{"Kind":"Text","Text":"plant"},{"Kind":"VariableId","Text":null}]""", json);
     }
 
     [Fact]

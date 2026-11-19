@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
@@ -48,16 +49,39 @@ internal sealed record OpcUaSessionKey(
 
     /// <summary>
     /// Accepts a policy name (<c>None</c>, <c>Basic256Sha256</c>, ...) or a full policy URI
-    /// (<c>http://opcfoundation.org/UA/SecurityPolicy#Basic256Sha256</c>).
+    /// (<c>http://opcfoundation.org/UA/SecurityPolicy#Basic256Sha256</c>). Known names are matched ignoring
+    /// case, so <c>none</c> means <see cref="SecurityPolicies.None"/> rather than an unknown policy.
     /// </summary>
     internal static string ToSecurityPolicyUri(string securityPolicy)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(securityPolicy);
 
         string trimmed = securityPolicy.Trim();
+        int hash = trimmed.IndexOf('#', StringComparison.Ordinal);
 
-        return trimmed.Contains('#', StringComparison.Ordinal) ? trimmed : SecurityPolicies.BaseUri + trimmed;
+        if (hash >= 0 && !trimmed.StartsWith(SecurityPolicies.BaseUri, StringComparison.OrdinalIgnoreCase))
+        {
+            return trimmed; // A policy URI outside the OPC Foundation's namespace.
+        }
+        string name = hash < 0 ? trimmed : trimmed[(hash + 1)..];
+
+        if (KnownSecurityPolicyUris.TryGetValue(name, out string? known))
+        {
+            return known;
+        }
+
+        // Unknown: passed on as given, so the connect fails with the server's error.
+        return hash < 0 ? SecurityPolicies.BaseUri + trimmed : trimmed;
     }
+
+    /// <summary>The policy URIs defined as constants on <see cref="SecurityPolicies"/>, by name, ignoring case.</summary>
+    private static readonly Dictionary<string, string> KnownSecurityPolicyUris = typeof(SecurityPolicies)
+        .GetFields(BindingFlags.Public | BindingFlags.Static)
+        .Where(f => f.IsLiteral && f.FieldType == typeof(string))
+        .Select(f => (string)f.GetRawConstantValue()!)
+        .Where(uri => uri.StartsWith(SecurityPolicies.BaseUri, StringComparison.Ordinal) && uri.Length > SecurityPolicies.BaseUri.Length)
+        .Distinct()
+        .ToDictionary(uri => uri[SecurityPolicies.BaseUri.Length..], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Makes URLs that point to the same endpoint equal, e.g. <c>opc.tcp://PLC1:4840/</c> and

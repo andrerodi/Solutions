@@ -1,5 +1,6 @@
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataTargets;
+using AndRod.Solutions.Domain.Routes;
 using Vogen;
 
 namespace AndRod.Solutions.Infrastructure.Persistence;
@@ -15,4 +16,6 @@ namespace AndRod.Solutions.Infrastructure.Persistence;
 [EfCoreConverter<DataSourceVariableId>]
 [EfCoreConverter<DataTargetId>]
 [EfCoreConverter<DataTargetConfigurationId>]
+[EfCoreConverter<RouteId>]
+[EfCoreConverter<RouteTargetId>]
 internal sealed partial class VogenEfCoreConverters;

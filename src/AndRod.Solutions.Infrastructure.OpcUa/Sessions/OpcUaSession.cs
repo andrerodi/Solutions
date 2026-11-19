@@ -83,6 +83,12 @@ internal sealed class OpcUaSession
     public CancellationToken Outdated { get; }
 
     /// <summary>
+    /// Cancelled once the session is detached before closing, e.g. when the client shuts down while data
+    /// sources still use it. Unlike <see cref="Outdated"/>, there is no new session to move to.
+    /// </summary>
+    public CancellationToken Closed => _detached.Token;
+
+    /// <summary>
     /// Whether a model change reported by the server may have changed the definition of a structure type or the
     /// namespace table.
     /// </summary>
@@ -149,11 +155,20 @@ internal sealed class OpcUaSession
         try
         {
             _onOutdated(this);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Error while retiring the outdated OPC UA session.");
+        }
+
+        try
+        {
+            // Even if retiring failed: the subscriptions on this session must still move to a new one.
             _outdated.Cancel();
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Error while handling the outdated OPC UA session.");
+            _logger.LogWarning(ex, "Error while notifying the users of the outdated OPC UA session.");
         }
     }
 

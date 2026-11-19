@@ -29,7 +29,18 @@ internal sealed class MqttDataTargetConfigurationEntityConfiguration
         // Uri is stored as its string form via EF Core's built-in converter.
         // Sibling TPH types with a compatible BrokerUrl property share the same column.
         builder.Property(x => x.BrokerUrl).IsRequired();
-        builder.Property(x => x.Topic).IsRequired();
+
+        // Stored as one JSON column, e.g. [{"Kind":"Text","Text":"plant"},{"Kind":"SourceId","Text":null}].
+        // Mapped via the backing field: complex collections must be IList<T>, the public property is read-only.
+        builder.Ignore(x => x.TopicLevels);
+        builder.ComplexCollection<List<MqttTopicLevel>, MqttTopicLevel>(
+            "_topicLevels",
+            levels =>
+            {
+                levels.ToJson("TopicLevels");
+                levels.Property(l => l.Kind).HasConversion<string>();
+            }
+        );
     }
 }
 

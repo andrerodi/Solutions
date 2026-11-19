@@ -1,3 +1,6 @@
+using System.Buffers;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AndRod.Solutions.Application.DataPoints;
@@ -13,6 +16,7 @@ namespace AndRod.Solutions.Infrastructure.Mqtt;
 
 /// <summary>
 /// Publishes each <see cref="DataPoint"/> as a JSON message to the topic of an <see cref="MqttDataTarget"/>.
+/// The topic is composed of the configured <see cref="MqttTopicLevel"/>s, filled in per data point.
 /// </summary>
 internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
 {
@@ -22,11 +26,27 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
     internal static readonly JsonSerializerOptions PayloadJsonOptions = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter() },
+        // Sensors report NaN/Infinity for bad readings; the web defaults would throw on them.
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
     };
+
+    /// <summary>How long to wait after a failed reconnect before <see cref="PublishAsync"/> tries again.</summary>
+    internal static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(5);
 
     private readonly MqttDataTarget _target;
     private readonly IMqttClient _client;
     private readonly ILogger<MqttDataTargetPublisher> _logger;
+    private readonly string _clientId;
+    private readonly SemaphoreSlim _connectGate = new(1, 1);
+
+    /// <summary>
+    /// Set by a successful <see cref="ConnectAsync"/> and cleared by <see cref="DisconnectAsync"/>: while set,
+    /// a lost connection (e.g. a broker restart) is re-established by <see cref="PublishAsync"/>.
+    /// </summary>
+    private volatile bool _shouldBeConnected;
+
+    /// <summary>When <see cref="PublishAsync"/> may next try to reconnect, in <see cref="Environment.TickCount64"/>.</summary>
+    private long _nextReconnectAt;
 
     public MqttDataTargetPublisher(
         MqttDataTarget target,
@@ -41,6 +61,7 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
         _target = target;
         _client = client;
         _logger = logger;
+        _clientId = NewClientId(target.Id);
     }
 
     public DataTargetId TargetId => _target.Id;
@@ -49,16 +70,32 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
 
     public async Task<Result> ConnectAsync(CancellationToken cancellationToken = default)
     {
-        if (_client.IsConnected)
+        Result result = await ConnectCoreAsync(cancellationToken);
+
+        if (result.IsSuccess)
         {
-            return Result.Success();
+            _shouldBeConnected = true;
         }
 
-        MqttClientOptions options = BuildClientOptions(_target);
+        return result;
+    }
+
+    private async Task<Result> ConnectCoreAsync(CancellationToken cancellationToken)
+    {
+        // Serialized: MQTTnet does not allow a second ConnectAsync while one is in progress.
+        await _connectGate.WaitAsync(cancellationToken);
 
         try
         {
-            MqttClientConnectResult connectResult = await _client.ConnectAsync(options, cancellationToken);
+            if (_client.IsConnected)
+            {
+                return Result.Success();
+            }
+
+            MqttClientConnectResult connectResult = await _client.ConnectAsync(
+                BuildClientOptions(_target, _clientId),
+                cancellationToken
+            );
 
             if (connectResult.ResultCode != MqttClientConnectResultCode.Success)
             {
@@ -69,7 +106,7 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
 
             return Result.Success();
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
             _logger.LogWarning(ex, "Could not connect to MQTT broker {BrokerUrl}.", _target.Configuration.BrokerUrl);
 
@@ -77,6 +114,32 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
                 $"Could not connect to MQTT broker '{_target.Configuration.BrokerUrl}': {ex.Message}"
             );
         }
+        finally
+        {
+            _connectGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Reconnects if the connection was lost after a successful <see cref="ConnectAsync"/>, at most once per
+    /// <see cref="ReconnectDelay"/> so a broker that is down does not slow every publish by a connect timeout.
+    /// </summary>
+    private async Task<bool> EnsureConnectedAsync(CancellationToken cancellationToken)
+    {
+        if (_client.IsConnected)
+        {
+            return true;
+        }
+
+        if (!_shouldBeConnected || Environment.TickCount64 < Interlocked.Read(ref _nextReconnectAt))
+        {
+            return false;
+        }
+
+        Interlocked.Exchange(ref _nextReconnectAt, Environment.TickCount64 + (long)ReconnectDelay.TotalMilliseconds);
+        _logger.LogInformation("Reconnecting to MQTT broker {BrokerUrl}.", _target.Configuration.BrokerUrl);
+
+        return (await ConnectCoreAsync(cancellationToken)).IsSuccess;
     }
 
     public async Task<Result> PublishAsync(
@@ -86,17 +149,21 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
     {
         ArgumentNullException.ThrowIfNull(dataPoints);
 
-        if (!_client.IsConnected)
+        if (!await EnsureConnectedAsync(cancellationToken))
         {
             return Result.Unavailable("Not connected to the MQTT broker.");
         }
 
         foreach (DataPoint dataPoint in dataPoints)
         {
-            MqttApplicationMessage message = BuildMessage(_target.Configuration.Topic, dataPoint);
+            string? topic = null;
 
             try
             {
+                // Inside the try: the value is an arbitrary object and may not be serializable.
+                topic = RenderTopic(_target.Configuration.TopicLevels, dataPoint);
+                MqttApplicationMessage message = BuildMessage(topic, dataPoint);
+
                 MqttClientPublishResult publishResult = await _client.PublishAsync(message, cancellationToken);
 
                 if (!publishResult.IsSuccess)
@@ -106,9 +173,9 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
                     );
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
-                _logger.LogWarning(ex, "Could not publish {Path} to MQTT topic {Topic}.", dataPoint.Path, message.Topic);
+                _logger.LogWarning(ex, "Could not publish {Path} to MQTT topic {Topic}.", dataPoint.Path, topic);
 
                 return Result.Unavailable($"Could not publish '{dataPoint.Path}' to MQTT: {ex.Message}");
             }
@@ -119,6 +186,9 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
 
     public async Task DisconnectAsync(CancellationToken cancellationToken = default)
     {
+        // Also when not connected right now: stops PublishAsync from reconnecting.
+        _shouldBeConnected = false;
+
         if (!_client.IsConnected)
         {
             return;
@@ -139,9 +209,18 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
         }
 
         _client.Dispose();
+        _connectGate.Dispose();
     }
 
-    internal static MqttClientOptions BuildClientOptions(MqttDataTarget target)
+    /// <summary>
+    /// A client id unique per publisher instance. A fixed id per target would let a second publisher for the
+    /// same target (another app instance, or a replacement created before the old one is disposed) take over
+    /// the session, and the broker would disconnect the first one.
+    /// </summary>
+    internal static string NewClientId(DataTargetId targetId) =>
+        $"androd-{targetId}-{Guid.NewGuid().ToString("N")[..8]}";
+
+    internal static MqttClientOptions BuildClientOptions(MqttDataTarget target, string clientId)
     {
         Uri brokerUrl = target.Configuration.BrokerUrl;
         bool useTls = brokerUrl.Scheme == MqttDataTargetConfiguration.UriSchemeMqtts;
@@ -152,9 +231,67 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
         return new MqttClientOptionsBuilder()
             .WithTcpServer(brokerUrl.Host, port)
             .WithTlsOptions(tls => tls.UseTls(useTls))
-            .WithClientId($"androd-{target.Id}")
+            .WithClientId(clientId)
             .Build();
     }
+
+    /// <summary>
+    /// Joins <paramref name="levels"/> with <c>/</c>, filling in each per-value level from
+    /// <paramref name="dataPoint"/> and escaping it so it stays a single level.
+    /// </summary>
+    internal static string RenderTopic(IReadOnlyList<MqttTopicLevel> levels, DataPoint dataPoint)
+    {
+        return string.Join(
+            MqttDataTargetConfiguration.TopicLevelSeparator,
+            levels.Select(level =>
+                level.Kind switch
+                {
+                    MqttTopicLevelKind.Text => level.Text,
+                    MqttTopicLevelKind.SourceId => dataPoint.SourceId.Value.ToString(),
+                    MqttTopicLevelKind.VariableId => dataPoint.VariableId.Value.ToString(),
+                    MqttTopicLevelKind.Path => EscapeTopicLevel(dataPoint.Path),
+                    _ => throw new InvalidOperationException($"Unknown MQTT topic level kind '{level.Kind}'."),
+                }
+            )
+        );
+    }
+
+    /// <summary>
+    /// Percent-encodes the characters that would change the meaning of a topic: the level separator <c>/</c>,
+    /// the wildcards <c>+</c> and <c>#</c> (not allowed when publishing) and <c>NUL</c>. <c>%</c> itself is
+    /// encoded too, so the encoding is reversible: different values never end up in the same topic level.
+    /// </summary>
+    /// <example><c>Line1/Motor</c> becomes <c>Line1%2FMotor</c>, <c>Line1_Motor</c> stays as it is.</example>
+    internal static string EscapeTopicLevel(string value)
+    {
+        int first = value.AsSpan().IndexOfAny(TopicEscapedChars);
+
+        if (first < 0)
+        {
+            return value;
+        }
+
+        StringBuilder builder = new(value.Length + 8);
+        builder.Append(value, 0, first);
+
+        for (int i = first; i < value.Length; i++)
+        {
+            char c = value[i];
+
+            if (TopicEscapedChars.Contains(c))
+            {
+                builder.Append('%').Append(((int)c).ToString("X2", CultureInfo.InvariantCulture));
+            }
+            else
+            {
+                builder.Append(c);
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    private static readonly SearchValues<char> TopicEscapedChars = SearchValues.Create("%/+#\0");
 
     internal static MqttApplicationMessage BuildMessage(string topic, DataPoint dataPoint)
     {

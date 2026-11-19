@@ -17,7 +17,9 @@ namespace AndRod.Solutions.Infrastructure.OpcUa.Sessions;
 /// </para>
 /// <para>
 /// <see cref="Retire"/> takes a session out of the pool while it is still leased: the next acquire connects a
-/// new session, and the retired one is closed once its last lease is released.
+/// new session, and the retired one is closed once its last lease is released. A session for which the
+/// <c>isOutdated</c> predicate returns <c>true</c> is retired the same way on the next acquire, so a session
+/// whose <see cref="Retire"/> was missed (e.g. it became outdated while still connecting) is not handed out forever.
 /// </para>
 /// <para>
 /// The connect is not bound to the token of the caller that started it, so one caller giving up does not
@@ -32,6 +34,7 @@ internal sealed class SharedSessionPool<TKey, TSession> : IAsyncDisposable
     where TSession : class
 {
     private readonly Func<TSession, ValueTask> _closeSession;
+    private readonly Func<TSession, bool> _isOutdated;
     private readonly ILogger _logger;
     private readonly Lock _lock = new();
     private readonly Dictionary<TKey, Entry> _entries = [];
@@ -41,13 +44,21 @@ internal sealed class SharedSessionPool<TKey, TSession> : IAsyncDisposable
     private bool _disposed;
 
     /// <param name="closeSession">Closes and disposes a session that is no longer used.</param>
-    public SharedSessionPool(Func<TSession, ValueTask> closeSession, ILogger logger)
+    /// <param name="isOutdated">
+    /// Whether a connected session must no longer be handed out; checked on every acquire. Defaults to never.
+    /// </param>
+    public SharedSessionPool(
+        Func<TSession, ValueTask> closeSession,
+        ILogger logger,
+        Func<TSession, bool>? isOutdated = null
+    )
     {
         ArgumentNullException.ThrowIfNull(closeSession);
         ArgumentNullException.ThrowIfNull(logger);
 
         _closeSession = closeSession;
         _logger = logger;
+        _isOutdated = isOutdated ?? (static _ => false);
     }
 
     /// <summary>The number of keys that currently have a session (connected or still connecting).</summary>
@@ -95,7 +106,17 @@ internal sealed class SharedSessionPool<TKey, TSession> : IAsyncDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            if (!_entries.TryGetValue(key, out entry!) || entry.Session.IsFaulted || entry.Session.IsCanceled)
+            bool found = _entries.TryGetValue(key, out entry!);
+
+            if (found && entry.Session.IsCompletedSuccessfully && _isOutdated(entry.Session.Result))
+            {
+                // Still leased (entries without leases are removed), so it is closed when the last lease goes.
+                _entries.Remove(key);
+                _retired.Add(entry);
+                found = false;
+            }
+
+            if (!found || entry.Session.IsFaulted || entry.Session.IsCanceled)
             {
                 // A failed entry stays in the map until its last waiter releases it; replace it so this
                 // caller retries instead of getting the old failure. The old waiters still release the old entry.

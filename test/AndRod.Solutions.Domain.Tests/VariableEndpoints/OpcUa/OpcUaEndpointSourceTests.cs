@@ -69,6 +69,31 @@ public class OpcUaEndpointSourceTests
     }
 
     [Fact]
+    public void AddVariableEndpoint_SamePathTwice_IsAddedOnce()
+    {
+        OpcUaDataSource source = Builders.OpcUaSource();
+        OpcUaDataSourceVariable first = OpcUaDataSourceVariable.Create(Builders.VALID_OPC_UA_PATH);
+
+        Assert.True(source.AddVariableEndpoint(first));
+        Assert.False(source.AddVariableEndpoint(OpcUaDataSourceVariable.Create(Builders.VALID_OPC_UA_PATH)));
+
+        Assert.Same(first, Assert.Single(source.VariableEndpoints));
+    }
+
+    [Fact]
+    public void RemoveVariableEndpoint_RemovesIt()
+    {
+        OpcUaDataSource source = Builders.OpcUaSource();
+        OpcUaDataSourceVariable endpoint = OpcUaDataSourceVariable.Create(Builders.VALID_OPC_UA_PATH);
+        source.AddVariableEndpoint(endpoint);
+
+        Assert.True(source.RemoveVariableEndpoint(endpoint));
+        Assert.False(source.RemoveVariableEndpoint(endpoint));
+
+        Assert.Empty(source.VariableEndpoints);
+    }
+
+    [Fact]
     public void AddVariableEndpoint_Null_Throws()
     {
         Assert.Throws<ArgumentNullException>(() =>

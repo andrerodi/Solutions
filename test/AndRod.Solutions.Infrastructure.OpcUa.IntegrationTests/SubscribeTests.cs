@@ -88,6 +88,49 @@ public sealed class SubscribeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SubscribeAsync_Object_YieldsAllItsVariablesAsOneStructure()
+    {
+        await using IDataSourceConnector connector = await ConnectAsync(
+            TestClient.CreateSource(_server, [TestOpcUaServer.FolderPath])
+        );
+        await using IAsyncEnumerator<DataPoint> stream = connector.SubscribeAsync(Ct).GetAsyncEnumerator(Ct);
+
+        DataPoint machine = await stream.FirstMatchAsync(
+            p => p.Path == TestOpcUaServer.FolderPath && p.Quality == DataQuality.Good,
+            "for the Machine1 object with a value for every variable"
+        );
+
+        Dictionary<string, object?> value = Assert.IsType<Dictionary<string, object?>>(machine.Value);
+        Assert.Equal(["Temperature", "Running", "Counter", "State", "Setpoints"], value.Keys);
+        Assert.Equal(21.5, value["Temperature"]);
+        Assert.Equal(true, value["Running"]);
+        Assert.Equal(0, value["Counter"]);
+        Assert.Equal("Idle", value["State"]);
+        Assert.Equal(new[] { 1.5, 2.5, 3.5 }, value["Setpoints"]);
+    }
+
+    [Fact]
+    public async Task SubscribeAsync_Object_VariableChangedOnServer_YieldsWholeStructureAgain()
+    {
+        await using IDataSourceConnector connector = await ConnectAsync(
+            TestClient.CreateSource(_server, [TestOpcUaServer.FolderPath])
+        );
+        await using IAsyncEnumerator<DataPoint> stream = connector.SubscribeAsync(Ct).GetAsyncEnumerator(Ct);
+        await stream.FirstMatchAsync(p => p.Quality == DataQuality.Good, "with the initial values");
+
+        _server.NodeManager.SetValue(Counter, 7);
+
+        DataPoint changed = await stream.FirstMatchAsync(
+            p => p.Value is Dictionary<string, object?> v && Equals(v["Counter"], 7),
+            "with the changed counter"
+        );
+        Dictionary<string, object?> value = (Dictionary<string, object?>)changed.Value!;
+        // The unchanged variables are still part of it.
+        Assert.Equal(21.5, value["Temperature"]);
+        Assert.Equal("Idle", value["State"]);
+    }
+
+    [Fact]
     public async Task SubscribeAsync_UnknownNode_YieldsBadDataPoint()
     {
         await using IDataSourceConnector connector = await ConnectAsync(

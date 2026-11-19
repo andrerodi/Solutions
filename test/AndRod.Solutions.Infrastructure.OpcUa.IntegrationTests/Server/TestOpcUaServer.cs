@@ -53,6 +53,9 @@ internal sealed class TestOpcUaServer : IAsyncDisposable
     public TestNodeManager NodeManager =>
         _nodeManager ?? throw new InvalidOperationException("The server is not running.");
 
+    /// <summary>The path of the folder object that holds the test variables, as configured in a data source.</summary>
+    public static string FolderPath => $"nsu={NAMESPACE_URI};s={TestNodeManager.FOLDER_NAME}";
+
     /// <summary>The path of a test variable, as configured in a data source.</summary>
     public static string PathOf(string variableName)
     {

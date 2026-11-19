@@ -36,14 +36,16 @@ internal static class SecretProtectionExtensions
 
 /// <summary>
 /// EF Core builds the model once per context type and caches it. The <see cref="SecretValueConverter"/>
-/// holds an <see cref="IDataProtector"/>, so contexts with different protectors must not share a model;
-/// otherwise every context would silently use the protector of the first one.
-/// In production the protector is a singleton, so this still yields exactly one model.
+/// holds an <see cref="IDataProtector"/>, so contexts with different data protection providers must not share
+/// a model; otherwise every context would silently use the protector of the first one.
+/// The key is the provider, not the protector: <see cref="IDataProtectionProvider.CreateProtector(string)"/>
+/// returns a new instance on every call, which would build a new model per context. In production the
+/// provider is a singleton, so this yields exactly one model.
 /// </summary>
 internal sealed class SecretProtectorModelCacheKeyFactory : IModelCacheKeyFactory
 {
     public object Create(DbContext context, bool designTime) =>
         context is AppDbContext appDbContext
-            ? (context.GetType(), appDbContext.SecretProtector, designTime)
+            ? (context.GetType(), appDbContext.DataProtectionProvider, designTime)
             : (context.GetType(), designTime);
 }

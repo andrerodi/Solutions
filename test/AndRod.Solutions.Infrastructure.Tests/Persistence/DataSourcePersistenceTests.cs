@@ -33,14 +33,14 @@ public sealed class DataSourcePersistenceTests : IDisposable
     private async Task<OpcUaDataSource> SaveAsync(OpcUaDataSource source)
     {
         await using AppDbContext db = _db.CreateContext();
-        db.EndpointSources.Add(source);
+        db.DataSources.Add(source);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         return source;
     }
 
     private async Task<OpcUaDataSource> LoadAsync(AppDbContext db, DataSourceId id) =>
         (OpcUaDataSource)
-            await db.EndpointSources.SingleAsync(
+            await db.DataSources.SingleAsync(
                 x => x.Id == id,
                 TestContext.Current.CancellationToken
             );
@@ -143,10 +143,17 @@ public sealed class DataSourcePersistenceTests : IDisposable
     [Fact]
     public async Task DuplicatePathWithinSource_IsRejectedByDatabase()
     {
-        OpcUaDataSource source = NewSource();
-        source.AddVariableEndpoint(OpcUaDataSourceVariable.Create(PATH_1));
+        OpcUaDataSource original = await SaveAsync(NewSource());
 
-        await Assert.ThrowsAsync<DbUpdateException>(() => SaveAsync(source));
+        // The aggregate refuses a second variable with the same path, so it is inserted past it.
+        await using AppDbContext db = _db.CreateContext();
+        OpcUaDataSourceVariable duplicate = OpcUaDataSourceVariable.Create(PATH_1);
+        db.Add(duplicate);
+        db.Entry(duplicate).Property("DataSourceId").CurrentValue = original.Id;
+
+        await Assert.ThrowsAsync<DbUpdateException>(
+            () => db.SaveChangesAsync(TestContext.Current.CancellationToken)
+        );
     }
 
     [Fact]

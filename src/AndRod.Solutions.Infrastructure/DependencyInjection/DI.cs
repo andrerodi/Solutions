@@ -1,4 +1,5 @@
 using System.Security.Cryptography.X509Certificates;
+using AndRod.Solutions.Application.Persistence;
 using AndRod.Solutions.Infrastructure.Persistence;
 using AndRod.Solutions.Infrastructure.Persistence.Secrets;
 using FluentValidation;
@@ -19,7 +20,8 @@ public static class DI
     public const string DATA_PROTECTION_APPLICATION_NAME = "AndRod.Solutions";
 
     /// <summary>
-    /// Adds the <see cref="AppDbContext"/> and ASP.NET Core Data Protection, which encrypts secrets at rest.
+    /// Adds the <see cref="AppDbContext"/> (also as <see cref="IAppDbContext"/> for the application handlers)
+    /// and ASP.NET Core Data Protection, which encrypts secrets at rest.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="configureDbContext">Configures the database provider, e.g. <c>o => o.UseNpgsql(...)</c>.</param>
@@ -48,6 +50,7 @@ public static class DI
         configureDataProtection?.Invoke(dataProtection);
 
         services.AddDbContext<AppDbContext>(configureDbContext);
+        services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
 
         return services;
     }

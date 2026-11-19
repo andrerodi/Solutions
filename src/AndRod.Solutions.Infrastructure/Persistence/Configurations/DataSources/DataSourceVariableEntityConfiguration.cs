@@ -15,7 +15,7 @@ internal sealed class DataSourceVariableEntityConfiguration
 
         builder.Property(x => x.Path).HasMaxLength(200).IsRequired();
 
-        // Mirrors the "no duplicate paths" rule of EndpointSourceValidator.
+        // Backs the "no duplicate paths" rule of DataSource.AddVariableEndpoint.
         builder
             .HasIndex(DataSourceEntityConfiguration.DATA_SOURCE_ID, nameof(DataSourceVariable.Path))
             .IsUnique();

@@ -19,7 +19,7 @@ public class DITests
             .BuildServiceProvider();
         MqttDataTarget target = MqttDataTarget.Create(
             "Broker",
-            MqttDataTargetConfiguration.Create(new Uri("mqtt://localhost"), "plant/line1")
+            MqttDataTargetConfiguration.Create(new Uri("mqtt://localhost"), [MqttTopicLevel.Literal("plant"), MqttTopicLevel.Literal("line1")])
         );
 
         Result<IDataTargetPublisher> result = provider.GetRequiredService<DataTargetPublisherProvider>().Create(target);
@@ -51,8 +51,8 @@ public class DITests
             .AddMqttInfrastructure()
             .BuildServiceProvider();
         DataTargetPublisherProvider publishers = provider.GetRequiredService<DataTargetPublisherProvider>();
-        MqttDataTarget plant = MqttDataTarget.Create("Plant", MqttDataTargetConfiguration.Create(new Uri("mqtt://plant"), "plant"));
-        MqttDataTarget cloud = MqttDataTarget.Create("Cloud", MqttDataTargetConfiguration.Create(new Uri("mqtts://cloud"), "cloud"));
+        MqttDataTarget plant = MqttDataTarget.Create("Plant", MqttDataTargetConfiguration.Create(new Uri("mqtt://plant"), [MqttTopicLevel.Literal("plant")]));
+        MqttDataTarget cloud = MqttDataTarget.Create("Cloud", MqttDataTargetConfiguration.Create(new Uri("mqtts://cloud"), [MqttTopicLevel.Literal("cloud")]));
 
         IDataTargetPublisher plantPublisher = publishers.Create(plant).Value;
         IDataTargetPublisher cloudPublisher = publishers.Create(cloud).Value;

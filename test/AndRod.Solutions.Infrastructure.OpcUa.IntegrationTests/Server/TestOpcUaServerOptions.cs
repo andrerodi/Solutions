@@ -38,4 +38,11 @@ internal sealed record TestOpcUaServerOptions
     /// otherwise it accepts user name and password only.
     /// </summary>
     public IReadOnlyDictionary<string, string> Users { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>
+    /// Adds the structured data type <c>PositionDataType { X, Y: Double }</c> with an incomplete
+    /// <c>DataTypeDefinition</c> (no base type and default encoding, as OPC PLC serves the types of NodeSet2 files),
+    /// and the variable <see cref="TestNodeManager.POSITION_NAME"/> of it with the value <c>{ X = 1.5, Y = -2.5 }</c>.
+    /// </summary>
+    public bool IncompleteStructure { get; init; }
 }

@@ -70,6 +70,11 @@ internal sealed partial class OpcUaDataSourceVariableValidator
 
         RuleFor(endpoint => endpoint.Path)
             .Matches(OpcUaNodeIdRegex())
-            .WithMessage("The path must be a valid OPC UA variable endpoint path.");
+            .WithMessage(INVALID_PATH_MESSAGE);
     }
+
+    internal const string INVALID_PATH_MESSAGE = "The path must be a valid OPC UA variable endpoint path.";
+
+    /// <summary>Whether <paramref name="path"/> is a valid OPC UA node id. <c>null</c> is left to the general rules.</summary>
+    internal static bool IsValidNodeId(string? path) => path is null || OpcUaNodeIdRegex().IsMatch(path);
 }

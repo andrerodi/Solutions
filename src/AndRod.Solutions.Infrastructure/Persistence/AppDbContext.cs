@@ -1,5 +1,7 @@
+using AndRod.Solutions.Application.Persistence;
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataTargets;
+using AndRod.Solutions.Domain.Routes;
 using AndRod.Solutions.Infrastructure.Persistence.Concurrency;
 using AndRod.Solutions.Infrastructure.Persistence.Secrets;
 using Microsoft.AspNetCore.DataProtection;
@@ -11,14 +13,21 @@ namespace AndRod.Solutions.Infrastructure.Persistence;
 public sealed class AppDbContext(
     DbContextOptions<AppDbContext> options,
     IDataProtectionProvider dataProtectionProvider
-) : DbContext(options)
+) : DbContext(options), IAppDbContext
 {
+    /// <summary>
+    /// The provider the <see cref="SecretProtector"/> is created from. It is a singleton in production,
+    /// so it identifies the model in <see cref="SecretProtectorModelCacheKeyFactory"/>.
+    /// </summary>
+    internal IDataProtectionProvider DataProtectionProvider { get; } = dataProtectionProvider;
+
     /// <summary>Encrypts <see cref="Base.Domain.ValueObjects.Secret"/> columns.</summary>
     internal IDataProtector SecretProtector { get; } =
         dataProtectionProvider.CreateProtector(SecretValueConverter.PURPOSE);
 
-    public DbSet<DataSource> EndpointSources => Set<DataSource>();
+    public DbSet<DataSource> DataSources => Set<DataSource>();
     public DbSet<DataTarget> DataTargets => Set<DataTarget>();
+    public DbSet<Route> Routes => Set<Route>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {

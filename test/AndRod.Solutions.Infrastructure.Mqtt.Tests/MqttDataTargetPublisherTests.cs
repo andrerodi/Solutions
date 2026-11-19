@@ -28,13 +28,31 @@ public class MqttDataTargetPublisherTests
     [InlineData("mqtts://broker.local:9000", 9000, true)]
     public void BuildClientOptions_MapsBrokerUrlToHostPortAndTls(string brokerUrl, int expectedPort, bool expectedTls)
     {
-        MqttClientOptions options = MqttDataTargetPublisher.BuildClientOptions(Target(brokerUrl));
+        MqttClientOptions options = MqttDataTargetPublisher.BuildClientOptions(Target(brokerUrl), "client-1");
 
         var tcp = Assert.IsType<MqttClientTcpOptions>(options.ChannelOptions);
         var endpoint = Assert.IsType<DnsEndPoint>(tcp.RemoteEndpoint);
         Assert.Equal("broker.local", endpoint.Host);
         Assert.Equal(expectedPort, endpoint.Port);
         Assert.Equal(expectedTls, tcp.TlsOptions.UseTls);
+    }
+
+    [Fact]
+    public void BuildClientOptions_UsesTheGivenClientId()
+    {
+        Assert.Equal("client-1", MqttDataTargetPublisher.BuildClientOptions(Target("mqtt://broker.local"), "client-1").ClientId);
+    }
+
+    [Fact]
+    public void NewClientId_IsUniquePerPublisherButNamesTheTarget()
+    {
+        MqttDataTarget target = Target("mqtt://broker.local");
+
+        string first = MqttDataTargetPublisher.NewClientId(target.Id);
+        string second = MqttDataTargetPublisher.NewClientId(target.Id);
+
+        Assert.NotEqual(first, second);
+        Assert.StartsWith($"androd-{target.Id}-", first);
     }
 
     [Fact]
@@ -49,6 +67,31 @@ public class MqttDataTargetPublisherTests
         Assert.Equal("ns=2;s=Machine1.Temperature", root.GetProperty("path").GetString());
         Assert.Equal(73.4, root.GetProperty("value").GetDouble());
         Assert.Equal("Good", root.GetProperty("quality").GetString());
+    }
+
+    [Theory]
+    [InlineData(double.NaN, "NaN")]
+    [InlineData(double.PositiveInfinity, "Infinity")]
+    public void BuildMessage_SerializesNonFiniteValuesAsStrings(double value, string expected)
+    {
+        MqttApplicationMessage message = MqttDataTargetPublisher.BuildMessage(
+            "plant/line1",
+            DataPoint with { Value = value }
+        );
+
+        using JsonDocument payload = JsonDocument.Parse(message.ConvertPayloadToString());
+        Assert.Equal(expected, payload.RootElement.GetProperty("value").GetString());
+    }
+
+    [Fact]
+    public void RenderTopic_FillsPerValueLevelsAndEscapesThePath()
+    {
+        string topic = MqttDataTargetPublisher.RenderTopic(
+            [MqttTopicLevel.Literal("plant"), MqttTopicLevel.SourceId, MqttTopicLevel.VariableId, MqttTopicLevel.Path],
+            DataPoint with { Path = "Line1/Temp" }
+        );
+
+        Assert.Equal($"plant/{DataPoint.SourceId.Value}/{DataPoint.VariableId.Value}/Line1%2FTemp", topic);
     }
 
     [Fact]
@@ -66,5 +109,47 @@ public class MqttDataTargetPublisherTests
     }
 
     private static MqttDataTarget Target(string brokerUrl) =>
-        MqttDataTarget.Create("Broker", MqttDataTargetConfiguration.Create(new Uri(brokerUrl), "plant/line1"));
+        MqttDataTarget.Create("Broker", MqttDataTargetConfiguration.Create(
+            new Uri(brokerUrl),
+            [MqttTopicLevel.Literal("plant"), MqttTopicLevel.Literal("line1")]
+        ));
+}
+
+public class MqttTopicEscapingTests
+{
+    [Theory]
+    [InlineData("ns=2;s=Machine1.Temperature", "ns=2;s=Machine1.Temperature")]
+    [InlineData("Line1_Temp", "Line1_Temp")]
+    [InlineData("Line1/Temp", "Line1%2FTemp")]
+    [InlineData("a+b#c", "a%2Bb%23c")]
+    [InlineData("a\0b", "a%00b")]
+    [InlineData("100%", "100%25")]
+    [InlineData("a%2Fb", "a%252Fb")]
+    public void EscapeTopicLevel_PercentEncodesReservedCharacters(string value, string expected)
+    {
+        Assert.Equal(expected, MqttDataTargetPublisher.EscapeTopicLevel(value));
+    }
+
+    [Theory]
+    [InlineData("Line1/Motor", "Line1_Motor")]
+    [InlineData("Tank#1", "Tank_1")]
+    [InlineData("a/b", "a%2Fb")]
+    public void EscapeTopicLevel_DifferentValues_StayDifferent(string first, string second)
+    {
+        Assert.NotEqual(
+            MqttDataTargetPublisher.EscapeTopicLevel(first),
+            MqttDataTargetPublisher.EscapeTopicLevel(second)
+        );
+    }
+
+    [Theory]
+    [InlineData("ns=2;s=Line1/Motor")]
+    [InlineData("a%2Fb/c+d#e\0f%")]
+    public void EscapeTopicLevel_IsReversedByUnescapeDataString(string value)
+    {
+        string escaped = MqttDataTargetPublisher.EscapeTopicLevel(value);
+
+        Assert.DoesNotContain('/', escaped);
+        Assert.Equal(value, Uri.UnescapeDataString(escaped));
+    }
 }

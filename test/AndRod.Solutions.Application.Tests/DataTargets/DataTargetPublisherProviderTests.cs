@@ -10,7 +10,7 @@ public class DataTargetPublisherProviderTests
 {
     private readonly MqttDataTarget _target = MqttDataTarget.Create(
         "Broker",
-        MqttDataTargetConfiguration.Create(new Uri("mqtt://localhost"), "plant/line1")
+        MqttDataTargetConfiguration.Create(new Uri("mqtt://localhost"), [MqttTopicLevel.Literal("plant"), MqttTopicLevel.Literal("line1")])
     );
 
     [Fact]

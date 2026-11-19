@@ -1,5 +1,3 @@
-using AndRod.Solutions.Domain.DataSources;
-using AndRod.Solutions.Domain.DataSources.OpcUa;
 using FluentValidation;
 
 namespace AndRod.Solutions.Domain.DataSources.OpcUa;
@@ -28,11 +26,18 @@ public sealed class OpcUaDataSource : DataSource
 
     /// <summary>
     /// Adds a new <see cref="OpcUaDataSourceVariable"/> to the collection of variable endpoints.
+    /// Does nothing if the source already has a variable with the same path.
     /// </summary>
-    public void AddVariableEndpoint(OpcUaDataSourceVariable variableEndpoint)
-    {
+    /// <returns><c>true</c> if it was added; <c>false</c> if its path is already present.</returns>
+    public bool AddVariableEndpoint(OpcUaDataSourceVariable variableEndpoint) =>
         base.AddVariableEndpoint(variableEndpoint);
-    }
+
+    /// <summary>
+    /// Removes an <see cref="OpcUaDataSourceVariable"/> from the collection of variable endpoints.
+    /// </summary>
+    /// <returns><c>true</c> if it was removed; <c>false</c> if the source did not contain it.</returns>
+    public bool RemoveVariableEndpoint(OpcUaDataSourceVariable variableEndpoint) =>
+        base.RemoveVariableEndpoint(variableEndpoint);
 
     /// <summary>
     /// Creates a new instance of <see cref="OpcUaDataSource"/> with the specified name and a default configuration.
@@ -65,16 +70,14 @@ internal sealed class OpcUaDataSourceValidator : AbstractValidator<OpcUaDataSour
 {
     public OpcUaDataSourceValidator(
         IValidator<DataSource> endpointSourceValidator,
-        IValidator<OpcUaDataSourceConfiguration> opcUaEndpointSourceConfigurationValidator,
-        IValidator<OpcUaDataSourceVariable> opcUaVariableEndpointValidator
+        IValidator<OpcUaDataSourceConfiguration> opcUaEndpointSourceConfigurationValidator
     )
     {
-        // Use base validator
+        // Use base validator. It already checks that the configuration is not null and runs the general
+        // variable rules on every variable, so only the OPC UA specific rules are added here.
         Include(endpointSourceValidator);
 
-        RuleFor(x => x.Configuration)
-            .NotNull()
-            .SetValidator(opcUaEndpointSourceConfigurationValidator);
+        RuleFor(x => x.Configuration).SetValidator(opcUaEndpointSourceConfigurationValidator);
 
         RuleFor(x => x.VariableEndpoints)
             .NotNull()
@@ -82,6 +85,11 @@ internal sealed class OpcUaDataSourceValidator : AbstractValidator<OpcUaDataSour
             .Must(x => x.All(v => v is OpcUaDataSourceVariable))
             .WithMessage("All VariableEndpoints must be of type OpcUaVariableEndpoint.");
 
-        RuleForEach(x => x.OpcUaVariableEndpoints).SetValidator(opcUaVariableEndpointValidator);
+        // Not the full OpcUaDataSourceVariableValidator: it includes the general variable rules, which
+        // would report every general error twice.
+        RuleForEach(x => x.OpcUaVariableEndpoints)
+            .Must(variable => OpcUaDataSourceVariableValidator.IsValidNodeId(variable.Path))
+            .WithMessage(OpcUaDataSourceVariableValidator.INVALID_PATH_MESSAGE)
+            .OverridePropertyName(nameof(DataSource.VariableEndpoints));
     }
 }

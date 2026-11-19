@@ -35,7 +35,9 @@ internal sealed class OpcUaClient : IAsyncDisposable
         _logger = logger;
         _sessions = new SharedSessionPool<OpcUaSessionKey, OpcUaSession>(
             CloseSessionAsync,
-            logger
+            logger,
+            // Normally retired when it becomes outdated; this catches a session whose retire was missed.
+            isOutdated: session => session.IsOutdated
         );
     }
 
@@ -124,7 +126,7 @@ internal sealed class OpcUaClient : IAsyncDisposable
             {
                 snapshot = await ServerModelSnapshot.ReadAsync(session, dataTypes, cancellationToken);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 // Still usable; every server session change then counts as outdated.
                 _logger.LogWarning(ex, "Could not read the model of OPC UA server {Session}.", key);

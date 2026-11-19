@@ -61,7 +61,7 @@ public class RabbitMqDataTargetConfigurationValidatorTests
 
         Assert.Contains(
             result.Errors,
-            e => e.ErrorMessage == "Exchange must not exceed 255 characters."
+            e => e.ErrorMessage == "Exchange must not exceed 255 bytes (UTF-8)."
         );
     }
 
@@ -84,7 +84,21 @@ public class RabbitMqDataTargetConfigurationValidatorTests
 
         Assert.Contains(
             result.Errors,
-            e => e.ErrorMessage == "Routing key must not exceed 255 characters."
+            e => e.ErrorMessage == "Routing key must not exceed 255 bytes (UTF-8)."
+        );
+    }
+
+    [Fact]
+    public void RoutingKeyOver255Bytes_ReportsError_EvenIfUnder255Characters()
+    {
+        // 128 characters, 256 UTF-8 bytes.
+        ValidationResult result = _validator.Validate(
+            Builders.RabbitMqConfiguration(routingKey: new string('ä', 128))
+        );
+
+        Assert.Contains(
+            result.Errors,
+            e => e.ErrorMessage == "Routing key must not exceed 255 bytes (UTF-8)."
         );
     }
 
@@ -199,6 +213,52 @@ public class RabbitMqDataTargetValidatorIntegrationTests
         Assert.Contains(
             result.Errors,
             e => e.ErrorMessage == "Broker URL must use the 'amqp' or 'amqps' scheme."
+        );
+    }
+}
+
+public class RabbitMqDataTargetConfigurationRoutingKeyTemplateTests
+{
+    private readonly RabbitMqDataTargetConfigurationValidator _validator = new(
+        new InlineValidator<DataTargetConfiguration>()
+    );
+
+    [Fact]
+    public void KnownPlaceholders_AreValid()
+    {
+        Assert.True(
+            _validator
+                .Validate(Builders.RabbitMqConfiguration(routingKey: "line1.{sourceId}.{variableId}"))
+                .IsValid
+        );
+    }
+
+    [Fact]
+    public void UnknownPlaceholder_ReportsError()
+    {
+        ValidationResult result = _validator.Validate(
+            Builders.RabbitMqConfiguration(routingKey: "line1.{machine}")
+        );
+
+        Assert.Contains(
+            result.Errors,
+            e => e.ErrorMessage.StartsWith("Routing key contains unknown placeholder(s) {machine}.")
+        );
+    }
+
+    [Theory]
+    [InlineData("line1.{variable_id}")]
+    [InlineData("line1.{ path }")]
+    [InlineData("line1.{sourceId")]
+    public void MalformedPlaceholder_ReportsError(string routingKey)
+    {
+        ValidationResult result = _validator.Validate(
+            Builders.RabbitMqConfiguration(routingKey: routingKey)
+        );
+
+        Assert.Contains(
+            result.Errors,
+            e => e.ErrorMessage.StartsWith("Routing key contains '{' or '}' that is not part of a placeholder.")
         );
     }
 }

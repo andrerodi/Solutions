@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using AndRod.Solutions.Application.DataPoints;
@@ -62,6 +63,12 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
     private SharedSessionPool<OpcUaSessionKey, OpcUaSession>.Lease? _lease;
     private ActiveSubscription? _subscription;
 
+    /// <summary>The members of the objects this connector reads, per session; see <see cref="GetObjectMembersAsync"/>.</summary>
+    private readonly ConditionalWeakTable<
+        OpcUaSession,
+        ConcurrentDictionary<NodeId, IReadOnlyList<OpcUaObjectMember>>
+    > _objectMembers = new();
+
     public OpcUaDataSourceConnector(
         OpcUaClient client,
         OpcUaDataSource source,
@@ -102,7 +109,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
 
             return Result.Success();
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
             _logger.LogWarning(
                 ex,
@@ -145,50 +152,82 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
             return Result.Success<IReadOnlyList<DataPoint>>([]);
         }
 
+        NodeId[] nodeIds = [.. variables.Select(variable => ParseNodeId(session, variable.Path))];
+        // The value and node class of each: an object has no value, its members are read below.
         ReadValueId[] nodesToRead =
         [
-            .. variables.Select(variable => new ReadValueId
-            {
-                NodeId = ParseNodeId(session, variable.Path),
-                AttributeId = Attributes.Value,
-            }),
+            .. nodeIds.SelectMany(nodeId =>
+                new[]
+                {
+                    new ReadValueId { NodeId = nodeId, AttributeId = Attributes.Value },
+                    new ReadValueId { NodeId = nodeId, AttributeId = Attributes.NodeClass },
+                }
+            ),
         ];
 
         try
         {
-            // maxAge 0: read the current value from the device, not a value cached by the server.
-            ReadResponse response = await session.ReadAsync(
-                null,
-                0,
-                TimestampsToReturn.Both,
+            // In chunks: two nodes per variable can exceed the server's MaxNodesPerRead.
+            IReadOnlyList<DataValue> results = await session.ReadInChunksAsync(
                 nodesToRead,
+                TimestampsToReturn.Both,
                 cancellationToken
             );
 
-            if (response.Results.Count != variables.Length)
+            OpcUaObjectValue?[] objects = new OpcUaObjectValue?[variables.Length];
+            // The bad status of objects that could not be browsed, reported as their value.
+            DataValue?[] browseFailures = new DataValue?[variables.Length];
+
+            for (int i = 0; i < variables.Length; i++)
             {
-                return Result.Unavailable(
-                    $"OPC UA server returned {response.Results.Count} values for {variables.Length} variables."
-                );
+                if (OpcUaObjectBrowser.ToNodeClass(results[(2 * i) + 1]) != NodeClass.Object)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    objects[i] = new OpcUaObjectValue(
+                        variables[i],
+                        await GetObjectMembersAsync(opcUaSession, nodeIds[i], cancellationToken)
+                    );
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // One object that cannot be browsed must not fail the other variables (as in subscribe).
+                    _logger.LogWarning(
+                        ex,
+                        "Could not browse OPC UA object {Path} of data source {SourceName}.",
+                        variables[i].Path,
+                        _source.Name
+                    );
+                    browseFailures[i] = DataValue.FromStatusCode(
+                        ex is ServiceResultException sre ? sre.StatusCode : StatusCodes.BadUnexpectedError
+                    );
+                }
             }
+
+            await ReadObjectMembersAsync(session, objects, cancellationToken);
 
             DateTimeOffset receivedAt = _timeProvider.GetUtcNow();
             DataPoint[] dataPoints = new DataPoint[variables.Length];
 
             for (int i = 0; i < variables.Length; i++)
             {
-                dataPoints[i] = OpcUaDataPointMapper.ToDataPoint(
-                    _source.Id,
-                    variables[i],
-                    response.Results[i],
-                    receivedAt,
-                    session.MessageContext
-                );
+                dataPoints[i] =
+                    objects[i]?.ToDataPoint(_source.Id, receivedAt, session.MessageContext)
+                    ?? OpcUaDataPointMapper.ToDataPoint(
+                        _source.Id,
+                        variables[i],
+                        browseFailures[i] ?? results[2 * i],
+                        receivedAt,
+                        session.MessageContext
+                    );
             }
 
             return Result.Success<IReadOnlyList<DataPoint>>(dataPoints);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
             _logger.LogWarning(
                 ex,
@@ -246,14 +285,17 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
         {
             ActiveSubscription? subscription;
 
+            // Cleared in the same lock it is read in: otherwise ResubscribeAsync could install a new
+            // subscription in between, which would keep running on the released session.
             lock (_subscriptionLock)
             {
                 subscription = _subscription;
+                _subscription = null;
             }
 
             if (subscription is not null)
             {
-                await StopSubscriptionAsync(subscription);
+                await subscription.StopAsync();
             }
 
             SharedSessionPool<OpcUaSessionKey, OpcUaSession>.Lease? lease = Interlocked.Exchange(
@@ -287,7 +329,9 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
             );
         }
 
-        _connectionGate.Dispose();
+        // _connectionGate is deliberately not disposed: a RenewSessionAsync still running (e.g. a read) may
+        // use it after this, and an ObjectDisposedException there would skip releasing its new lease.
+        // SemaphoreSlim only holds unmanaged resources once AvailableWaitHandle is used, which it is not.
     }
 
     /// <summary>
@@ -299,6 +343,70 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
         return NodeId.TryParse(session.MessageContext, path, out NodeId nodeId)
             ? nodeId
             : NodeId.Null;
+    }
+
+    /// <summary>
+    /// The variables below the object <paramref name="objectId"/>, browsed once per session: reads poll, and a new
+    /// session (e.g. after a server restart with a changed model) browses again.
+    /// </summary>
+    private async Task<IReadOnlyList<OpcUaObjectMember>> GetObjectMembersAsync(
+        OpcUaSession session,
+        NodeId objectId,
+        CancellationToken cancellationToken
+    )
+    {
+        ConcurrentDictionary<NodeId, IReadOnlyList<OpcUaObjectMember>> members =
+            _objectMembers.GetOrCreateValue(session);
+
+        if (members.TryGetValue(objectId, out IReadOnlyList<OpcUaObjectMember>? cached))
+        {
+            return cached;
+        }
+
+        IReadOnlyList<OpcUaObjectMember> browsed = await OpcUaObjectBrowser.BrowseMembersAsync(
+            session.Session,
+            objectId,
+            _logger,
+            cancellationToken
+        );
+
+        return members.GetOrAdd(objectId, browsed);
+    }
+
+    /// <summary>Reads the current values of the members of all <paramref name="objects"/>.</summary>
+    private static async Task ReadObjectMembersAsync(
+        ManagedSession session,
+        OpcUaObjectValue?[] objects,
+        CancellationToken cancellationToken
+    )
+    {
+        (OpcUaObjectValue Object, int Index)[] members =
+        [
+            .. objects.OfType<OpcUaObjectValue>().SelectMany(o => o.Members.Select((_, index) => (o, index))),
+        ];
+
+        if (members.Length == 0)
+        {
+            return;
+        }
+
+        // In chunks: an object can have hundreds of members.
+        IReadOnlyList<DataValue> results = await session.ReadInChunksAsync(
+            [
+                .. members.Select(m => new ReadValueId
+                {
+                    NodeId = m.Object.Members[m.Index].NodeId,
+                    AttributeId = Attributes.Value,
+                }),
+            ],
+            TimestampsToReturn.Both,
+            cancellationToken
+        );
+
+        for (int i = 0; i < members.Length; i++)
+        {
+            members[i].Object.SetValue(members[i].Index, results[i]);
+        }
     }
 
     private async IAsyncEnumerable<DataPoint> ReadSubscriptionAsync(
@@ -365,7 +473,12 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
                 return null;
             }
 
-            ActiveSubscription next = ActiveSubscription.Start(session, _source, _timeProvider, _logger);
+            ActiveSubscription next = ActiveSubscription.Start(
+                session,
+                _source,
+                _timeProvider,
+                _logger
+            );
             _subscription = next;
 
             _logger.LogInformation(
@@ -419,9 +532,12 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
             try
             {
                 // The outdated session was retired from the pool, so this opens (or joins) a new session.
-                acquired = await _client.AcquireSessionAsync(_source.Configuration, cancellationToken);
+                acquired = await _client.AcquireSessionAsync(
+                    _source.Configuration,
+                    cancellationToken
+                );
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 _logger.LogWarning(
                     ex,
@@ -514,12 +630,20 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
             TaskCreationOptions.RunContinuationsAsynchronously
         );
         private readonly DataSourceId _sourceId;
-        private readonly Dictionary<string, OpcUaDataSourceVariable> _variablesByItemName;
+        private readonly OpcUaDataSourceVariable[] _variables;
+
+        // Filled before the monitored items are added, and only read afterwards.
+        private readonly Dictionary<string, OpcUaDataSourceVariable> _variablesByItemName = [];
+        private readonly Dictionary<string, (OpcUaObjectValue Object, int MemberIndex)> _membersByItemName = [];
+
+        private readonly CancellationTokenSource _stopping = new();
+        private Task _addMonitoredItems = Task.CompletedTask;
         private readonly TimeProvider _timeProvider;
         private readonly ILogger _logger;
         private readonly SubscriptionOptionsMonitor _options;
         private ISubscription? _subscription;
         private CancellationTokenRegistration _outdatedRegistration;
+        private CancellationTokenRegistration _closedRegistration;
         private int _stopped;
         private int _outdated;
 
@@ -537,7 +661,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
         {
             Session = session;
             _sourceId = source.Id;
-            _variablesByItemName = source.OpcUaVariableEndpoints.ToDictionary(v => v.Id.ToString());
+            _variables = [.. source.OpcUaVariableEndpoints];
             _timeProvider = timeProvider;
             _logger = logger;
             _options = options;
@@ -575,14 +699,132 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
             // The subscription is created on the server in the background, also again after a reconnect.
             ISubscription subscription = session.AddSubscription(active, options);
             active._subscription = subscription;
+            // In the background: finding the members of objects needs the server.
+            active._addMonitoredItems = active.AddMonitoredItemsAsync(session, subscription);
 
-            foreach (
-                (string itemName, OpcUaDataSourceVariable variable) in active._variablesByItemName
-            )
+            // Runs at once if the session is already outdated.
+            active._outdatedRegistration = opcUaSession.Outdated.Register(
+                static state => ((ActiveSubscription)state!).OnSessionOutdated(),
+                active
+            );
+            // Ends the enumeration if the session is closed under it (e.g. the client is disposed first);
+            // without this the reader would wait forever.
+            active._closedRegistration = opcUaSession.Closed.Register(
+                static state => ((ActiveSubscription)state!)._channel.Writer.TryComplete(),
+                active
+            );
+
+            return active;
+        }
+
+        /// <summary>
+        /// Adds a monitored item per variable, and for a variable that names an object one per variable of that
+        /// object (see <see cref="OpcUaObjectBrowser"/>), whose values are combined into one data point.
+        /// </summary>
+        /// <remarks>
+        /// Retries, with growing delays, while the node classes cannot be read, e.g. during a reconnect. Never throws.
+        /// </remarks>
+        private async Task AddMonitoredItemsAsync(ManagedSession session, ISubscription subscription)
+        {
+            CancellationToken stopping = _stopping.Token;
+            NodeId[] nodeIds = [.. _variables.Select(variable => ParseNodeId(session, variable.Path))];
+            TimeSpan delay = RenewSessionRetryDelay;
+            NodeClass[] nodeClasses;
+
+            while (true)
             {
+                try
+                {
+                    nodeClasses = await OpcUaObjectBrowser.ReadNodeClassesAsync(session, nodeIds, stopping);
+                    break;
+                }
+                catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(
+                        ex,
+                        "Could not read the node classes of data source {SourceId}; retrying in {Delay}.",
+                        _sourceId,
+                        delay
+                    );
+                }
+
+                try
+                {
+                    await Task.Delay(delay, _timeProvider, stopping);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+
+                delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, MaxRenewSessionRetryDelay.Ticks));
+            }
+
+            List<(string ItemName, NodeId NodeId, string Path)> items = [];
+
+            for (int i = 0; i < _variables.Length; i++)
+            {
+                OpcUaDataSourceVariable variable = _variables[i];
+                string itemName = variable.Id.ToString();
+
+                if (nodeClasses[i] != NodeClass.Object)
+                {
+                    // Also an unknown node: the server rejects its item, which is reported as a bad value.
+                    _variablesByItemName[itemName] = variable;
+                    items.Add((itemName, nodeIds[i], variable.Path));
+                    continue;
+                }
+
+                IReadOnlyList<OpcUaObjectMember> members;
+
+                try
+                {
+                    members = await OpcUaObjectBrowser.BrowseMembersAsync(session, nodeIds[i], _logger, stopping);
+                }
+                catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Could not browse OPC UA object {Path} of data source {SourceId}.", variable.Path, _sourceId);
+                    WriteBad(variable, ex is ServiceResultException sre ? sre.StatusCode : StatusCodes.BadUnexpectedError);
+                    continue;
+                }
+
+                if (members.Count == 0)
+                {
+                    _logger.LogWarning(
+                        "OPC UA object {Path} of data source {SourceId} has no variables to monitor.",
+                        variable.Path,
+                        _sourceId
+                    );
+                }
+
+                OpcUaObjectValue value = new(variable, members);
+
+                for (int m = 0; m < members.Count; m++)
+                {
+                    string memberItemName = $"{itemName}/{m}";
+                    _membersByItemName[memberItemName] = (value, m);
+                    items.Add((memberItemName, members[m].NodeId, $"{variable.Path}/{string.Join('/', members[m].Path)}"));
+                }
+            }
+
+            foreach ((string itemName, NodeId nodeId, string path) in items)
+            {
+                if (stopping.IsCancellationRequested)
+                {
+                    return;
+                }
+
                 MonitoredItemOptions itemOptions = new()
                 {
-                    StartNodeId = ParseNodeId(session, variable.Path),
+                    StartNodeId = nodeId,
                     AttributeId = Attributes.Value,
                     TimestampsToReturn = TimestampsToReturn.Both,
                     MonitoringMode = MonitoringMode.Reporting,
@@ -593,21 +835,22 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
 
                 if (!subscription.TryAddMonitoredItem(itemName, itemOptions, out _))
                 {
-                    logger.LogWarning(
-                        "Could not monitor {Path} of data source {SourceId}.",
-                        variable.Path,
-                        source.Id
-                    );
+                    _logger.LogWarning("Could not monitor {Path} of data source {SourceId}.", path, _sourceId);
                 }
             }
+        }
 
-            // Runs at once if the session is already outdated.
-            active._outdatedRegistration = opcUaSession.Outdated.Register(
-                static state => ((ActiveSubscription)state!).OnSessionOutdated(),
-                active
+        private void WriteBad(OpcUaDataSourceVariable variable, StatusCode statusCode)
+        {
+            _channel.Writer.TryWrite(
+                OpcUaDataPointMapper.ToDataPoint(
+                    _sourceId,
+                    variable,
+                    DataValue.FromStatusCode(statusCode),
+                    _timeProvider.GetUtcNow(),
+                    Session.Session.MessageContext
+                )
             );
-
-            return active;
         }
 
         /// <summary>
@@ -624,7 +867,11 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
                 return;
             }
 
+            // So no monitored item is added to the subscription while it is deleted.
+            await _stopping.CancelAsync();
+            await _addMonitoredItems;
             await _outdatedRegistration.DisposeAsync();
+            await _closedRegistration.DisposeAsync();
 
             try
             {
@@ -647,6 +894,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
             {
                 await _subscription.DisposeAsync();
                 _channel.Writer.TryComplete();
+                _stopping.Dispose();
             }
         }
 
@@ -660,12 +908,36 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
         )
         {
             DateTimeOffset receivedAt = _timeProvider.GetUtcNow();
+            // Objects with a changed member; each yields one data point per notification, not one per member.
+            List<OpcUaObjectValue>? changedObjects = null;
 
             foreach (DataValueChange change in notification.Span)
             {
+                if (change.MonitoredItem is null)
+                {
+                    continue;
+                }
+
                 if (
-                    change.MonitoredItem is null
-                    || !_variablesByItemName.TryGetValue(
+                    _membersByItemName.TryGetValue(
+                        change.MonitoredItem.Name,
+                        out (OpcUaObjectValue Object, int MemberIndex) member
+                    )
+                )
+                {
+                    member.Object.SetValue(member.MemberIndex, change.Value);
+                    changedObjects ??= [];
+
+                    if (!changedObjects.Contains(member.Object))
+                    {
+                        changedObjects.Add(member.Object);
+                    }
+
+                    continue;
+                }
+
+                if (
+                    !_variablesByItemName.TryGetValue(
                         change.MonitoredItem.Name,
                         out OpcUaDataSourceVariable? variable
                     )
@@ -683,6 +955,13 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
                         // Read per notification: the managed session may replace its inner session.
                         Session.Session.MessageContext
                     )
+                );
+            }
+
+            foreach (OpcUaObjectValue changed in changedObjects ?? [])
+            {
+                _channel.Writer.TryWrite(
+                    changed.ToDataPoint(_sourceId, receivedAt, Session.Session.MessageContext)
                 );
             }
 
@@ -716,12 +995,17 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
             {
                 foreach (IMonitoredItem item in subscription.MonitoredItems.Items)
                 {
+                    if (item.Name is null)
+                    {
+                        continue;
+                    }
+
+                    OpcUaDataSourceVariable? variable = null;
+                    (OpcUaObjectValue Object, int MemberIndex) member = default;
+
                     if (
-                        item.Name is null
-                        || !_variablesByItemName.TryGetValue(
-                            item.Name,
-                            out OpcUaDataSourceVariable? variable
-                        )
+                        !_variablesByItemName.TryGetValue(item.Name, out variable)
+                        && !_membersByItemName.TryGetValue(item.Name, out member)
                     )
                     {
                         continue;
@@ -746,6 +1030,26 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
 
                     _reportedItemErrors[item.Name] = code;
 
+                    if (variable is null)
+                    {
+                        // A member of an object: the object's value reports it, with this member bad.
+                        OpcUaObjectValue objectValue = member.Object!;
+                        OpcUaObjectMember rejected = objectValue.Members[member.MemberIndex];
+                        _logger.LogWarning(
+                            "OPC UA server rejected monitoring {Path} ({NodeId}) of data source {SourceId}: {Error}",
+                            $"{objectValue.Variable.Path}/{string.Join('/', rejected.Path)}",
+                            rejected.NodeId,
+                            _sourceId,
+                            error
+                        );
+                        objectValue.SetValue(member.MemberIndex, DataValue.FromStatusCode(error.StatusCode));
+                        _channel.Writer.TryWrite(
+                            objectValue.ToDataPoint(_sourceId, receivedAt, Session.Session.MessageContext)
+                        );
+
+                        continue;
+                    }
+
                     _logger.LogWarning(
                         "OPC UA server rejected monitoring {Path} of data source {SourceId}: {Error}",
                         variable.Path,
@@ -757,7 +1061,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
                         OpcUaDataPointMapper.ToDataPoint(
                             _sourceId,
                             variable,
-                            new DataValue(error.StatusCode),
+                            DataValue.FromStatusCode(error.StatusCode),
                             receivedAt,
                             Session.Session.MessageContext
                         )

@@ -34,13 +34,13 @@ public sealed class SecretPersistenceTests : IDisposable
     private async Task<OpcUaDataSource> SaveAsync(OpcUaDataSource source)
     {
         await using AppDbContext db = _db.CreateContext();
-        db.EndpointSources.Add(source);
+        db.DataSources.Add(source);
         await db.SaveChangesAsync(Ct);
         return source;
     }
 
     private static async Task<OpcUaDataSource> LoadAsync(AppDbContext db, DataSourceId id) =>
-        (OpcUaDataSource)await db.EndpointSources.SingleAsync(x => x.Id == id, Ct);
+        (OpcUaDataSource)await db.DataSources.SingleAsync(x => x.Id == id, Ct);
 
     /// <summary>Reads the Password column as stored, bypassing the converter.</summary>
     private async Task<string> ReadRawPasswordColumnAsync()
@@ -109,6 +109,25 @@ public sealed class SecretPersistenceTests : IDisposable
         await using AppDbContext db = _db.CreateContext(new EphemeralDataProtectionProvider());
 
         await Assert.ThrowsAnyAsync<CryptographicException>(() => LoadAsync(db, original.Id));
+    }
+
+    [Fact]
+    public void ContextsWithTheSameProvider_ShareOneModel()
+    {
+        // CreateProtector returns a new protector per context; the model must still be built only once.
+        using AppDbContext first = _db.CreateContext();
+        using AppDbContext second = _db.CreateContext();
+
+        Assert.Same(first.Model, second.Model);
+    }
+
+    [Fact]
+    public void ContextsWithDifferentProviders_DoNotShareAModel()
+    {
+        using AppDbContext first = _db.CreateContext();
+        using AppDbContext second = _db.CreateContext(new EphemeralDataProtectionProvider());
+
+        Assert.NotSame(first.Model, second.Model);
     }
 
     [Fact]

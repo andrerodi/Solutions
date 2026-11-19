@@ -16,8 +16,17 @@ public sealed class RabbitMqDataTargetConfiguration : DataTargetConfiguration
     /// <summary>Name of RabbitMQ's default (nameless, direct) exchange.</summary>
     public const string DefaultExchange = "";
 
-    /// <summary>AMQP 0-9-1 limits exchange names and routing keys to 255 bytes (shortstr).</summary>
+    /// <summary>
+    /// AMQP 0-9-1 limits exchange names and routing keys to 255 bytes (shortstr), counted in UTF-8.
+    /// </summary>
+    /// <remarks>
+    /// The routing key is validated as written. Placeholders such as <c>{path}</c> can make the filled-in
+    /// key longer, so the publisher must check the rendered key as well.
+    /// </remarks>
     public const int MaxNameLength = 255;
+
+    /// <summary>The length of <paramref name="value"/> as AMQP counts it: in UTF-8 bytes.</summary>
+    internal static int ByteLength(string value) => System.Text.Encoding.UTF8.GetByteCount(value);
 
 #pragma warning disable CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
     private RabbitMqDataTargetConfiguration() { } // EF
@@ -61,7 +70,8 @@ public sealed class RabbitMqDataTargetConfiguration : DataTargetConfiguration
     public string Exchange { get; private set; }
 
     /// <summary>
-    /// The routing key used when publishing messages to <see cref="Exchange"/>.
+    /// The routing key used when publishing messages to <see cref="Exchange"/>. May contain placeholders
+    /// that are filled in per value, e.g. <c>line1.{variableId}</c>, see <see cref="TopicTemplate"/>.
     /// </summary>
     public string RoutingKey { get; private set; }
 }
@@ -92,17 +102,24 @@ internal sealed class RabbitMqDataTargetConfigurationValidator
         RuleFor(x => x.Exchange)
             .NotNull()
             .WithMessage("Exchange must not be null.")
-            .MaximumLength(RabbitMqDataTargetConfiguration.MaxNameLength)
+            .Must(exchange =>
+                exchange is null
+                || RabbitMqDataTargetConfiguration.ByteLength(exchange) <= RabbitMqDataTargetConfiguration.MaxNameLength
+            )
             .WithMessage(
-                $"Exchange must not exceed {RabbitMqDataTargetConfiguration.MaxNameLength} characters."
+                $"Exchange must not exceed {RabbitMqDataTargetConfiguration.MaxNameLength} bytes (UTF-8)."
             );
 
         RuleFor(x => x.RoutingKey)
             .NotEmpty()
             .WithMessage("Routing key must not be empty.")
-            .MaximumLength(RabbitMqDataTargetConfiguration.MaxNameLength)
+            .Must(routingKey =>
+                routingKey is null
+                || RabbitMqDataTargetConfiguration.ByteLength(routingKey) <= RabbitMqDataTargetConfiguration.MaxNameLength
+            )
             .WithMessage(
-                $"Routing key must not exceed {RabbitMqDataTargetConfiguration.MaxNameLength} characters."
-            );
+                $"Routing key must not exceed {RabbitMqDataTargetConfiguration.MaxNameLength} bytes (UTF-8)."
+            )
+            .MustHaveOnlyKnownPlaceholders("Routing key");
     }
 }

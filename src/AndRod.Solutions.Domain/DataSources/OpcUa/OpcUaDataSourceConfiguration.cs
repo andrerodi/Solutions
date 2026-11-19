@@ -94,7 +94,7 @@ internal sealed class OpcUaEndpointSourceConfigurationValidator
         RuleFor(x => x.EndpointUrl)
             .NotEmpty()
             .WithMessage("Endpoint URL is required.")
-            .Must(uri => uri.IsAbsoluteUri)
+            .Must(uri => uri is not null && uri.IsAbsoluteUri)
             .WithMessage("Endpoint URL must be an absolute URI.");
 
         RuleFor(x => x.SecurityPolicy).NotEmpty().WithMessage("Security policy is required.");

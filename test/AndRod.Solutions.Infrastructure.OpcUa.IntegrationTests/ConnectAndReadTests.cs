@@ -107,6 +107,52 @@ public sealed class ConnectAndReadTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ReadAsync_Object_ReturnsAllItsVariablesAsOneStructure()
+    {
+        await using IDataSourceConnector connector = _client.CreateConnector(
+            TestClient.CreateSource(
+                _server,
+                [TestOpcUaServer.FolderPath, TestOpcUaServer.PathOf(TestOpcUaServerOptions.State)]
+            )
+        );
+        await connector.ConnectAsync(Ct);
+        _server.NodeManager.SetValue(TestOpcUaServerOptions.Counter.Name, 42);
+
+        Result<IReadOnlyList<DataPoint>> result = await connector.ReadAsync(Ct);
+
+        Assert.True(result.IsSuccess, string.Join("; ", result.Errors));
+        Assert.Equal(2, result.Value.Count);
+        DataPoint machine = result.Value[0];
+        Assert.Equal(TestOpcUaServer.FolderPath, machine.Path);
+        Assert.Equal(DataQuality.Good, machine.Quality);
+        Dictionary<string, object?> value = Assert.IsType<Dictionary<string, object?>>(machine.Value);
+        Assert.Equal(["Temperature", "Running", "Counter", "State", "Setpoints"], value.Keys);
+        Assert.Equal(42, value["Counter"]);
+        // A plain variable next to it is read as before.
+        Assert.Equal("Idle", result.Value[1].Value);
+    }
+
+    [Fact]
+    public async Task ReadAsync_StructureWithIncompleteDefinition_IsDecoded()
+    {
+        // As OPC PLC serves the types of NodeSet2 files: the definition lacks base type and default encoding.
+        await _server.RestartAsync(new TestOpcUaServerOptions { IncompleteStructure = true }, Ct);
+        await using IDataSourceConnector connector = _client.CreateConnector(
+            TestClient.CreateSource(_server, [TestOpcUaServer.PathOf(TestNodeManager.POSITION_NAME)])
+        );
+        await connector.ConnectAsync(Ct);
+
+        Result<IReadOnlyList<DataPoint>> result = await connector.ReadAsync(Ct);
+
+        Assert.True(result.IsSuccess, string.Join("; ", result.Errors));
+        Dictionary<string, object?> position = Assert.IsType<Dictionary<string, object?>>(
+            Assert.Single(result.Value).Value
+        );
+        Assert.Equal(1.5, position["X"]);
+        Assert.Equal(-2.5, position["Y"]);
+    }
+
+    [Fact]
     public async Task ReadAsync_ReadsValueChangedOnServer()
     {
         await using IDataSourceConnector connector = _client.CreateConnector(

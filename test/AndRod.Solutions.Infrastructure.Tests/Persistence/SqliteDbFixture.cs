@@ -2,6 +2,7 @@ using AndRod.Solutions.Infrastructure.Persistence;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace AndRod.Solutions.Infrastructure.Tests.Persistence;
 
@@ -13,7 +14,7 @@ public sealed class SqliteDb : IDisposable
 {
     /// <summary>
     /// In-memory key ring shared by all tests. Shared (not per test) because the EF model is cached
-    /// per protector; a new provider per test would rebuild the model every time.
+    /// per data protection provider; a new provider per test would rebuild the model every time.
     /// </summary>
     public static readonly IDataProtectionProvider DataProtection =
         new EphemeralDataProtectionProvider();
@@ -33,6 +34,10 @@ public sealed class SqliteDb : IDisposable
     /// <param name="dataProtection">Key ring to use; defaults to <see cref="DataProtection"/>.</param>
     public AppDbContext CreateContext(IDataProtectionProvider? dataProtection = null) =>
         new(_options, dataProtection ?? DataProtection);
+
+    /// <summary>A context with additional <paramref name="interceptors"/>, e.g. to simulate a concurrent write.</summary>
+    public AppDbContext CreateContext(params IInterceptor[] interceptors) =>
+        new(new DbContextOptionsBuilder<AppDbContext>(_options).AddInterceptors(interceptors).Options, DataProtection);
 
     public void Dispose() => _connection.Dispose();
 }

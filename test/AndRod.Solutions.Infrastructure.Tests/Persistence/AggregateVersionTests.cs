@@ -41,7 +41,7 @@ public sealed class AggregateVersionTests : IDisposable
     public void Dispose() => _db.Dispose();
 
     private static OpcUaDataSource Load(AppDbContext db, DataSourceId id) =>
-        (OpcUaDataSource)db.EndpointSources.Single(x => x.Id == id);
+        (OpcUaDataSource)db.DataSources.Single(x => x.Id == id);
 
     private long StoredVersion()
     {

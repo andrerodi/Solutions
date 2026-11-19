@@ -89,10 +89,14 @@ public class OpcUaSessionKeyTests
         Assert.Equal(a, b);
     }
 
-    [Fact]
-    public void From_PolicyNone_UsesSecurityModeNone()
+    [Theory]
+    [InlineData("None")]
+    [InlineData("none")]
+    [InlineData(" NONE ")]
+    [InlineData("http://opcfoundation.org/UA/SecurityPolicy#none")]
+    public void From_PolicyNone_UsesSecurityModeNone(string policy)
     {
-        OpcUaSessionKey key = OpcUaSessionKey.From(Configuration(securityPolicy: "None"));
+        OpcUaSessionKey key = OpcUaSessionKey.From(Configuration(securityPolicy: policy));
 
         Assert.Equal(MessageSecurityMode.None, key.SecurityMode);
         Assert.Equal(SecurityPolicies.None, key.SecurityPolicyUri);
@@ -100,6 +104,7 @@ public class OpcUaSessionKeyTests
 
     [Theory]
     [InlineData("Basic256Sha256")]
+    [InlineData("basic256sha256")]
     [InlineData("http://opcfoundation.org/UA/SecurityPolicy#Basic256Sha256")]
     public void From_SecurePolicyNameOrUri_UsesSignAndEncrypt(string policy)
     {
