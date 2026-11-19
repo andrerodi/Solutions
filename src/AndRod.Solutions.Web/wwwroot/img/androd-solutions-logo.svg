@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560" role="img" aria-labelledby="title">
+  <title id="title">AndRod Solutions</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#05080F"/>
+      <stop offset="0.7" stop-color="#132131"/>
+      <stop offset="1" stop-color="#2A3442"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="400" cy="260" r="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F5B455" stop-opacity="0.85"/>
+      <stop offset="0.45" stop-color="#C8742A" stop-opacity="0.3"/>
+      <stop offset="1" stop-color="#C8742A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="beam" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#FFF3D6" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#FFF3D6" stop-opacity="0"/>
+    </linearGradient>
+    <!-- Chrome / bronze banding for the metal -->
+    <linearGradient id="metal" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="540">
+      <stop offset="0" stop-color="#FFF6DE"/>
+      <stop offset="0.3" stop-color="#D9B56A"/>
+      <stop offset="0.5" stop-color="#8C6A2E"/>
+      <stop offset="0.68" stop-color="#F3DFA6"/>
+      <stop offset="0.85" stop-color="#C79A48"/>
+      <stop offset="1" stop-color="#7A5A24"/>
+    </linearGradient>
+    <linearGradient id="type" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFF8E4"/>
+      <stop offset="0.45" stop-color="#E2C27A"/>
+      <stop offset="0.55" stop-color="#8E6B2C"/>
+      <stop offset="1" stop-color="#E8CC86"/>
+    </linearGradient>
+    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3A4A5C"/>
+      <stop offset="1" stop-color="#1A2532"/>
+    </linearGradient>
+    <linearGradient id="near" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#25313F"/>
+      <stop offset="1" stop-color="#0B1119"/>
+    </linearGradient>
+    <linearGradient id="tower" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#1C2734"/>
+      <stop offset="0.5" stop-color="#4A5A6C"/>
+      <stop offset="1" stop-color="#141C26"/>
+    </linearGradient>
+    <clipPath id="skyclip"><rect x="32" y="32" width="736" height="348"/></clipPath>
+
+    <!-- Heavy geometric deco glyphs, 60-unit cap height -->
+    <path id="gA" d="M0 60 L22 0 L44 60 M8 40 H36"/>
+    <path id="gN" d="M0 60 V0 L40 60 V0"/>
+    <path id="gD" d="M0 0 H10 A30 30 0 0 1 40 30 A30 30 0 0 1 10 60 H0 Z"/>
+    <path id="gR" d="M0 60 V0 H18 A15 15 0 0 1 18 30 H0 M14 30 L38 60"/>
+    <rect id="gO" x="0" y="0" width="44" height="60" rx="22"/>
+    <path id="gS" d="M33 10 A16 15 0 1 0 18 30 A16 15 0 1 1 3 50"/>
+    <path id="gL" d="M0 0 V60 H30"/>
+    <path id="gU" d="M0 0 V40 A20 20 0 0 0 40 40 V0"/>
+    <path id="gT" d="M0 0 H40 M20 0 V60"/>
+    <path id="gI" d="M0 0 V60"/>
+  </defs>
+
+  <rect width="800" height="560" fill="#06090F"/>
+
+  <!-- Night sky, glow and searchlights -->
+  <g clip-path="url(#skyclip)">
+    <rect x="0" y="0" width="800" height="380" fill="url(#sky)"/>
+    <rect x="0" y="0" width="800" height="380" fill="url(#glow)"/>
+    <path fill="url(#beam)" d="M170 380 L40 0 H110 Z M630 380 L690 0 H760 Z M290 380 L230 0 H275 Z M510 380 L525 0 H570 Z"/>
+    <path fill="url(#beam)" opacity="0.8" d="M400 60 L330 0 H360 Z M400 60 L440 0 H470 Z"/>
+    <path d="M60.0 380.0 L126.1 170.0 L174.4 170.0 L120.0 380.0 Z" fill="url(#far)" stroke="url(#metal)" stroke-width="1" stroke-opacity="0.55"/>
+    <path d="M140.0 380.0 L202.6 120.0 L240.6 120.0 L190.0 380.0 Z" fill="url(#far)" stroke="url(#metal)" stroke-width="1" stroke-opacity="0.55"/>
+    <path d="M205.0 380.0 L256.5 95.0 L289.6 95.0 L250.0 380.0 Z" fill="url(#far)" stroke="url(#metal)" stroke-width="1" stroke-opacity="0.55"/>
+    <path d="M255.0 380.0 L296.6 70.0 L328.7 70.0 L300.0 380.0 Z" fill="url(#far)" stroke="url(#metal)" stroke-width="1" stroke-opacity="0.55"/>
+    <path d="M500.0 380.0 L471.3 70.0 L503.4 70.0 L545.0 380.0 Z" fill="url(#far)" stroke="url(#metal)" stroke-width="1" stroke-opacity="0.55"/>
+    <path d="M550.0 380.0 L510.4 95.0 L543.5 95.0 L595.0 380.0 Z" fill="url(#far)" stroke="url(#metal)" stroke-width="1" stroke-opacity="0.55"/>
+    <path d="M610.0 380.0 L559.4 120.0 L597.4 120.0 L660.0 380.0 Z" fill="url(#far)" stroke="url(#metal)" stroke-width="1" stroke-opacity="0.55"/>
+    <path d="M680.0 380.0 L625.6 170.0 L673.9 170.0 L740.0 380.0 Z" fill="url(#far)" stroke="url(#metal)" stroke-width="1" stroke-opacity="0.55"/>
+    <path d="M150 205 H650 M180 250 H620" stroke="url(#metal)" stroke-width="2.2" fill="none"/>
+    <path d="M150 211 H650 M180 256 H620" stroke="url(#metal)" stroke-width="0.8" fill="none" opacity="0.6"/>
+    <path d="M36.0 380.0 L73.1 270.0 L144.0 270.0 L115.0 380.0 Z" fill="url(#near)" stroke="url(#metal)" stroke-width="1" stroke-opacity="0.55"/>
+    <path d="M51.8 380 L85.3 276 M67.6 380 L99.6 276 M83.4 380 L113.9 276 M99.2 380 L128.2 276" stroke="url(#metal)" stroke-width="0.8" stroke-opacity="0.3" fill="none"/>
+    <path d="M46.7 371.5 L65.9 313.3 M88.0 338.5 L96.9 308.7" stroke="#F2B85A" stroke-width="2" stroke-dasharray="2 4" fill="none" opacity="0.85"/>
+    <path d="M105.0 380.0 L147.3 225.0 L207.3 225.0 L175.0 380.0 Z" fill="url(#near)" stroke="url(#metal)" stroke-width="1" stroke-opacity="0.55"/>
+    <path d="M119.0 380 L157.8 231 M133.0 380 L169.8 231 M147.0 380 L181.9 231 M161.0 380 L194.0 231" stroke="url(#metal)" stroke-width="0.8" stroke-opacity="0.3" fill="none"/>
+    <path d="M124.2 334.2 L142.7 265.1 M129.4 366.5 L152.2 276.6 M151.2 333.7 L172.1 246.6 M156.2 370.4 L177.2 278.1" stroke="#F2B85A" stroke-width="2" stroke-dasharray="2 4" fill="none" opacity="0.85"/>
+    <path d="M165.0 380.0 L193.3 250.0 L254.9 250.0 L235.0 380.0 Z" fill="url(#near)" stroke="url(#metal)" stroke-width="1" stroke-opacity="0.55"/>
+    <path d="M179.0 380 L204.4 256 M193.0 380 L216.8 256 M207.0 380 L229.2 256 M221.0 380 L241.6 256" stroke="url(#metal)" stroke-width="0.8" stroke-opacity="0.3" fill="none"/>
+    <path d="M176.9 357.0 L184.9 319.0 M208.2 335.5 L216.4 291.3 M218.1 356.0 L224.3 320.0" stroke="#F2B85A" stroke-width="2" stroke-dasharray="2 4" fill="none" opacity="0.85"/>
+    <path d="M225.0 380.0 L256.6 185.0 L309.9 185.0 L290.0 380.0 Z" fill="url(#near)" stroke="url(#metal)" stroke-width="1" stroke-opacity="0.55"/>
+    <path d="M241.2 380 L269.0 191 M257.5 380 L282.4 191 M273.8 380 L295.8 191" stroke="url(#metal)" stroke-width="0.8" stroke-opacity="0.3" fill="none"/>
+    <path d="M254.7 341.6 L264.5 271.6 M267.9 361.9 L285.8 217.5" stroke="#F2B85A" stroke-width="2" stroke-dasharray="2 4" fill="none" opacity="0.85"/>
+    <path d="M280.0 380.0 L298.3 215.0 L353.4 215.0 L345.0 380.0 Z" fill="url(#near)" stroke="url(#metal)" stroke-width="1" stroke-opacity="0.55"/>
+    <path d="M296.2 380 L311.5 221 M312.5 380 L325.4 221 M328.8 380 L339.2 221" stroke="url(#metal)" stroke-width="0.8" stroke-opacity="0.3" fill="none"/>
+    <path d="M292.1 341.9 L294.7 316.7 M306.3 357.7 L316.8 239.3" stroke="#F2B85A" stroke-width="2" stroke-dasharray="2 4" fill="none" opacity="0.85"/>
+    <path d="M455.0 380.0 L446.6 215.0 L501.7 215.0 L520.0 380.0 Z" fill="url(#near)" stroke="url(#metal)" stroke-width="1" stroke-opacity="0.55"/>
+    <path d="M471.2 380 L460.8 221 M487.5 380 L474.6 221 M503.8 380 L488.5 221" stroke="url(#metal)" stroke-width="0.8" stroke-opacity="0.3" fill="none"/>
+    <path d="M461.6 353.4 L459.1 311.2" stroke="#F2B85A" stroke-width="2" stroke-dasharray="2 4" fill="none" opacity="0.85"/>
+    <path d="M510.0 380.0 L490.1 185.0 L543.4 185.0 L575.0 380.0 Z" fill="url(#near)" stroke="url(#metal)" stroke-width="1" stroke-opacity="0.55"/>
+    <path d="M526.2 380 L504.2 191 M542.5 380 L517.6 191 M558.8 380 L531.0 191" stroke="url(#metal)" stroke-width="0.8" stroke-opacity="0.3" fill="none"/>
+    <path d="M505.0 260.0 L501.3 225.9 M528.7 334.3 L522.5 284.8 M542.3 320.4 L532.3 248.6" stroke="#F2B85A" stroke-width="2" stroke-dasharray="2 4" fill="none" opacity="0.85"/>
+    <path d="M565.0 380.0 L545.1 250.0 L606.7 250.0 L635.0 380.0 Z" fill="url(#near)" stroke="url(#metal)" stroke-width="1" stroke-opacity="0.55"/>
+    <path d="M579.0 380 L558.4 256 M593.0 380 L570.8 256 M607.0 380 L583.2 256 M621.0 380 L595.6 256" stroke="url(#metal)" stroke-width="0.8" stroke-opacity="0.3" fill="none"/>
+    <path d="M561.5 313.9 L555.2 274.6 M577.5 330.4 L569.6 284.9 M607.5 347.1 L600.5 312.0" stroke="#F2B85A" stroke-width="2" stroke-dasharray="2 4" fill="none" opacity="0.85"/>
+    <path d="M625.0 380.0 L592.7 225.0 L652.7 225.0 L695.0 380.0 Z" fill="url(#near)" stroke="url(#metal)" stroke-width="1" stroke-opacity="0.55"/>
+    <path d="M639.0 380 L606.0 231 M653.0 380 L618.1 231 M667.0 380 L630.2 231 M681.0 380 L642.2 231" stroke="url(#metal)" stroke-width="0.8" stroke-opacity="0.3" fill="none"/>
+    <path d="M622.9 337.8 L617.3 311.6 M635.6 334.5 L626.8 295.8 M640.8 300.0 L629.0 251.4 M670.3 365.3 L646.6 272.1" stroke="#F2B85A" stroke-width="2" stroke-dasharray="2 4" fill="none" opacity="0.85"/>
+    <path d="M685.0 380.0 L656.0 270.0 L726.9 270.0 L764.0 380.0 Z" fill="url(#near)" stroke="url(#metal)" stroke-width="1" stroke-opacity="0.55"/>
+    <path d="M700.8 380 L671.8 276 M716.6 380 L686.1 276 M732.4 380 L700.4 276 M748.2 380 L714.7 276" stroke="url(#metal)" stroke-width="0.8" stroke-opacity="0.3" fill="none"/>
+    <path d="M683.6 345.5 L670.6 297.9 M705.4 368.6 L689.1 311.5 M712.3 339.4 L702.4 306.4 M725.8 333.9 L717.1 306.4" stroke="#F2B85A" stroke-width="2" stroke-dasharray="2 4" fill="none" opacity="0.85"/>
+    <path d="M345.0 380.0 L358.2 120.0 L368.7 120.0 L368.7 102.0 L379.1 102.0 L379.1 84.0 L389.6 84.0 L389.6 66.0 L410.4 66.0 L410.4 84.0 L420.9 84.0 L420.9 102.0 L431.3 102.0 L431.3 120.0 L441.8 120.0 L455.0 380.0 Z" fill="url(#tower)" stroke="url(#metal)" stroke-width="1" stroke-opacity="0.55"/>
+    <path d="M360.7 380 L370.0 126 M376.4 380 L382.0 126 M392.1 380 L394.0 126 M407.9 380 L406.0 126 M423.6 380 L418.0 126 M439.3 380 L430.0 126" stroke="url(#metal)" stroke-width="0.8" stroke-opacity="0.3" fill="none"/>
+    <path d="M369.6 343.3 L374.7 170.6 M400.0 253.6 L400.0 146.5 M415.0 327.8 L412.3 144.4 M431.2 372.6 L424.7 150.4" stroke="#F2B85A" stroke-width="2" stroke-dasharray="2 4" fill="none" opacity="0.85"/>
+    <path d="M400 66 L404 54 L400 34 L396 54 Z" fill="url(#metal)"/>
+  </g>
+
+  <!-- Horizon and title plinth -->
+  <rect x="32" y="380" width="736" height="148" fill="#080C13"/>
+  <path d="M32 380 H768" stroke="url(#metal)" stroke-width="3"/>
+  <path d="M60 387 H740" stroke="url(#metal)" stroke-width="1"/>
+
+  <!-- ANDROD: heavy metal letters with an engraved inline -->
+  <g transform="translate(181.60 402) scale(1.05)" fill="none" stroke-miterlimit="1.5">
+    <g stroke="#000" stroke-opacity="0.6" stroke-width="13" transform="translate(2.5 3)"><use href="#gA" x="0"/><use href="#gN" x="78"/><use href="#gD" x="152"/><use href="#gR" x="226"/><use href="#gO" x="298"/><use href="#gD" x="376"/></g>
+    <g stroke="url(#type)" stroke-width="13"><use href="#gA" x="0"/><use href="#gN" x="78"/><use href="#gD" x="152"/><use href="#gR" x="226"/><use href="#gO" x="298"/><use href="#gD" x="376"/></g>
+    <g stroke="#080C13" stroke-width="2.4"><use href="#gA" x="0"/><use href="#gN" x="78"/><use href="#gD" x="152"/><use href="#gR" x="226"/><use href="#gO" x="298"/><use href="#gD" x="376"/></g>
+  </g>
+
+  <!-- Divider -->
+  <g stroke="url(#metal)" fill="none">
+    <path stroke-width="1.5" d="M120 482 H378 M422 482 H680"/>
+    <path stroke-width="1.5" d="M400 472 L410 482 L400 492 L390 482 Z"/>
+  </g>
+
+  <!-- SOLUTIONS -->
+  <g transform="translate(295.24 497) scale(0.36)" fill="none" stroke="url(#metal)" stroke-width="8" stroke-miterlimit="1.5"><use href="#gS" x="0"/><use href="#gO" x="70"/><use href="#gL" x="148"/><use href="#gU" x="212"/><use href="#gT" x="286"/><use href="#gI" x="360"/><use href="#gO" x="394"/><use href="#gN" x="472"/><use href="#gS" x="546"/></g>
+
+  <!-- Stepped frame -->
+  <g fill="none" stroke="url(#metal)">
+    <path stroke-width="2.5" d="M44 20 H756 V32 H768 V44 H780 V516 H768 V528 H756 V540 H44 V528 H32 V516 H20 V44 H32 V32 H44 Z"/>
+    <rect x="32" y="32" width="736" height="496" stroke-width="1"/>
+  </g>
+</svg>
