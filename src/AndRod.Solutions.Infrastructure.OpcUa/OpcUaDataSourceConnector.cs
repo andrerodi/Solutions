@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using Opc.Ua;
 using Opc.Ua.Client;
 using Opc.Ua.Client.Subscriptions;
+using Opc.Ua.Client.Subscriptions.MonitoredItems;
 using MonitoredItemOptions = Opc.Ua.Client.Subscriptions.MonitoredItems.MonitoredItemOptions;
 using SubscriptionOptions = Opc.Ua.Client.Subscriptions.SubscriptionOptions;
 using SubscriptionState = Opc.Ua.Client.Subscriptions.SubscriptionState;
@@ -23,6 +24,11 @@ namespace AndRod.Solutions.Infrastructure.OpcUa;
 /// The session comes from <see cref="OpcUaClient"/>, so all data sources of the same server share one session;
 /// <see cref="DisconnectAsync"/> only closes it if no other data source still uses it. Each connector does
 /// own its subscription, which it deletes on disconnect so the shared session does not keep sending its values.
+/// <para>
+/// When the shared session becomes outdated, because the server was restarted or changed its data types or
+/// namespaces (see <see cref="OpcUaSession"/>), the connector moves to a new session: a running subscription is
+/// recreated there without ending the enumeration, and <see cref="ReadAsync"/> switches before reading.
+/// </para>
 /// </remarks>
 internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
 {
@@ -34,6 +40,16 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
 
     private static readonly TimeSpan DeleteSubscriptionTimeout = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// How often data change notifications check for monitored items the server rejected. State changes and
+    /// keep-alives always check.
+    /// </summary>
+    internal static readonly TimeSpan MonitoredItemErrorCheckInterval = TimeSpan.FromSeconds(1);
+
+    /// <summary>First wait before retrying to open a new session for a running subscription; doubles up to the max.</summary>
+    internal static readonly TimeSpan RenewSessionRetryDelay = TimeSpan.FromSeconds(1);
+    internal static readonly TimeSpan MaxRenewSessionRetryDelay = TimeSpan.FromSeconds(30);
+
     private readonly OpcUaClient _client;
     private readonly OpcUaDataSource _source;
     private readonly TimeProvider _timeProvider;
@@ -43,7 +59,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
     private readonly SemaphoreSlim _connectionGate = new(1, 1);
     private readonly Lock _subscriptionLock = new();
 
-    private SharedSessionPool<OpcUaSessionKey, ManagedSession>.Lease? _lease;
+    private SharedSessionPool<OpcUaSessionKey, OpcUaSession>.Lease? _lease;
     private ActiveSubscription? _subscription;
 
     public OpcUaDataSourceConnector(
@@ -109,13 +125,19 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
         CancellationToken cancellationToken = default
     )
     {
-        ManagedSession? session = Volatile.Read(ref _lease)?.Session;
+        OpcUaSession? opcUaSession = Volatile.Read(ref _lease)?.Session;
 
-        if (session is null)
+        if (opcUaSession is { IsOutdated: true })
+        {
+            opcUaSession = await RenewSessionAsync(opcUaSession, retry: false, cancellationToken);
+        }
+
+        if (opcUaSession is null)
         {
             return Result.Unavailable("Not connected to the OPC UA server.");
         }
 
+        ManagedSession session = opcUaSession.Session;
         OpcUaDataSourceVariable[] variables = [.. _source.OpcUaVariableEndpoints];
 
         if (variables.Length == 0)
@@ -187,12 +209,14 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
     /// <remarks>
     /// Creates one subscription with a monitored item per variable. The subscription is deleted when the
     /// enumeration ends or on <see cref="DisconnectAsync"/>. Only one subscription per connector can be active.
+    /// If the session becomes outdated, the subscription is recreated on a new session and the enumeration
+    /// continues; it waits, retrying, while the server cannot be reached.
     /// </remarks>
     /// <exception cref="InvalidOperationException">Not connected, or already subscribed.</exception>
     /// </summary>
     public IAsyncEnumerable<DataPoint> SubscribeAsync(CancellationToken cancellationToken = default)
     {
-        ManagedSession session =
+        OpcUaSession session =
             Volatile.Read(ref _lease)?.Session
             ?? throw new InvalidOperationException("Not connected to the OPC UA server.");
 
@@ -232,7 +256,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
                 await StopSubscriptionAsync(subscription);
             }
 
-            SharedSessionPool<OpcUaSessionKey, ManagedSession>.Lease? lease = Interlocked.Exchange(
+            SharedSessionPool<OpcUaSessionKey, OpcUaSession>.Lease? lease = Interlocked.Exchange(
                 ref _lease,
                 null
             );
@@ -282,18 +306,180 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
         [EnumeratorCancellation] CancellationToken cancellationToken
     )
     {
+        ActiveSubscription? current = subscription;
+        ActiveSubscription last = subscription;
+
         try
         {
-            await foreach (
-                DataPoint dataPoint in subscription.Reader.ReadAllAsync(cancellationToken)
-            )
+            while (current is not null)
             {
-                yield return dataPoint;
+                await foreach (
+                    DataPoint dataPoint in current.Reader.ReadAllAsync(cancellationToken)
+                )
+                {
+                    yield return dataPoint;
+                }
+
+                // The channel ends when the subscription is stopped (disconnect) or its session became outdated.
+                current = current.EndedBecauseOutdated
+                    ? await ResubscribeAsync(current, cancellationToken)
+                    : null;
+                last = current ?? last;
             }
         }
         finally
         {
-            await StopSubscriptionAsync(subscription);
+            await StopSubscriptionAsync(last);
+        }
+    }
+
+    /// <summary>
+    /// Replaces <paramref name="outdated"/>, whose session became outdated, with a subscription on a new session.
+    /// </summary>
+    /// <returns>The new subscription, or <c>null</c> if the connector was disconnected meanwhile.</returns>
+    private async Task<ActiveSubscription?> ResubscribeAsync(
+        ActiveSubscription outdated,
+        CancellationToken cancellationToken
+    )
+    {
+        // Not deleted on the server: the outdated session is closed once all its data sources moved on, and
+        // closing it deletes its subscriptions.
+        await outdated.StopAsync(deleteOnServer: false);
+
+        OpcUaSession? session = await RenewSessionAsync(
+            outdated.Session,
+            retry: true,
+            cancellationToken
+        );
+
+        if (session is null)
+        {
+            return null;
+        }
+
+        lock (_subscriptionLock)
+        {
+            // Disconnect cleared it meanwhile.
+            if (!ReferenceEquals(_subscription, outdated))
+            {
+                return null;
+            }
+
+            ActiveSubscription next = ActiveSubscription.Start(session, _source, _timeProvider, _logger);
+            _subscription = next;
+
+            _logger.LogInformation(
+                "Resubscribed data source {SourceName} on a new session to OPC UA server {EndpointUrl}.",
+                _source.Name,
+                _source.Configuration.EndpointUrl
+            );
+
+            return next;
+        }
+    }
+
+    /// <summary>
+    /// Moves this connector from the <paramref name="outdated"/> session to a new session of the same server.
+    /// The outdated session is closed once its last data source moved on.
+    /// </summary>
+    /// <param name="retry">
+    /// Keep trying, with growing delays, while the server cannot be reached. Otherwise give up after one attempt.
+    /// </param>
+    /// <returns>
+    /// The session to use now, or <c>null</c> if the connector is disconnected or, without
+    /// <paramref name="retry"/>, the new session could not be opened.
+    /// </returns>
+    private async Task<OpcUaSession?> RenewSessionAsync(
+        OpcUaSession outdated,
+        bool retry,
+        CancellationToken cancellationToken
+    )
+    {
+        TimeSpan delay = RenewSessionRetryDelay;
+
+        while (true)
+        {
+            SharedSessionPool<OpcUaSessionKey, OpcUaSession>.Lease? current = Volatile.Read(
+                ref _lease
+            );
+
+            if (current is null)
+            {
+                return null;
+            }
+
+            if (!ReferenceEquals(current.Session, outdated))
+            {
+                // Already renewed, e.g. by a concurrent read.
+                return current.Session;
+            }
+
+            SharedSessionPool<OpcUaSessionKey, OpcUaSession>.Lease? acquired = null;
+
+            try
+            {
+                // The outdated session was retired from the pool, so this opens (or joins) a new session.
+                acquired = await _client.AcquireSessionAsync(_source.Configuration, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Could not open a new session for data source {SourceName} to OPC UA server {EndpointUrl}.",
+                    _source.Name,
+                    _source.Configuration.EndpointUrl
+                );
+            }
+
+            if (acquired is { Session.IsOutdated: true })
+            {
+                await acquired.DisposeAsync();
+                acquired = null;
+            }
+
+            if (acquired is null)
+            {
+                if (!retry)
+                {
+                    return null;
+                }
+
+                await Task.Delay(delay, _timeProvider, cancellationToken);
+                delay = TimeSpan.FromTicks(
+                    Math.Min(delay.Ticks * 2, MaxRenewSessionRetryDelay.Ticks)
+                );
+
+                continue;
+            }
+
+            SharedSessionPool<OpcUaSessionKey, OpcUaSession>.Lease toRelease = acquired;
+
+            try
+            {
+                await _connectionGate.WaitAsync(cancellationToken);
+            }
+            catch
+            {
+                await acquired.DisposeAsync();
+                throw;
+            }
+
+            try
+            {
+                // Only swap if neither a disconnect nor another renew happened meanwhile.
+                if (_lease is not null && ReferenceEquals(_lease.Session, outdated))
+                {
+                    toRelease = _lease;
+                    Volatile.Write(ref _lease, acquired);
+                }
+            }
+            finally
+            {
+                _connectionGate.Release();
+            }
+
+            // Either the outdated lease, or the new one if it was not needed.
+            await toRelease.DisposeAsync();
         }
     }
 
@@ -332,35 +518,51 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
         private readonly TimeProvider _timeProvider;
         private readonly ILogger _logger;
         private readonly SubscriptionOptionsMonitor _options;
-        private readonly IServiceMessageContext _messageContext;
         private ISubscription? _subscription;
+        private CancellationTokenRegistration _outdatedRegistration;
         private int _stopped;
+        private int _outdated;
+
+        /// <summary>Item name to the status code last reported for it; guarded by itself.</summary>
+        private readonly Dictionary<string, uint> _reportedItemErrors = [];
+        private long _lastItemErrorCheck;
 
         private ActiveSubscription(
+            OpcUaSession session,
             OpcUaDataSource source,
             TimeProvider timeProvider,
             ILogger logger,
-            SubscriptionOptionsMonitor options,
-            IServiceMessageContext messageContext
+            SubscriptionOptionsMonitor options
         )
         {
+            Session = session;
             _sourceId = source.Id;
             _variablesByItemName = source.OpcUaVariableEndpoints.ToDictionary(v => v.Id.ToString());
             _timeProvider = timeProvider;
             _logger = logger;
             _options = options;
-            _messageContext = messageContext;
         }
+
+        /// <summary>The session this subscription was created on.</summary>
+        public OpcUaSession Session { get; }
 
         public ChannelReader<DataPoint> Reader => _channel.Reader;
 
+        /// <summary>
+        /// Whether the channel ended because the session became outdated, not because the subscription was stopped.
+        /// </summary>
+        public bool EndedBecauseOutdated =>
+            Volatile.Read(ref _outdated) != 0 && Volatile.Read(ref _stopped) == 0;
+
         public static ActiveSubscription Start(
-            ManagedSession session,
+            OpcUaSession opcUaSession,
             OpcUaDataSource source,
             TimeProvider timeProvider,
             ILogger logger
         )
         {
+            ManagedSession session = opcUaSession.Session;
+
             SubscriptionOptionsMonitor options = new(
                 new SubscriptionOptions
                 {
@@ -368,13 +570,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
                     PublishingInterval = PublishingInterval,
                 }
             );
-            ActiveSubscription active = new(
-                source,
-                timeProvider,
-                logger,
-                options,
-                session.MessageContext
-            );
+            ActiveSubscription active = new(opcUaSession, source, timeProvider, logger, options);
 
             // The subscription is created on the server in the background, also again after a reconnect.
             ISubscription subscription = session.AddSubscription(active, options);
@@ -405,6 +601,12 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
                 }
             }
 
+            // Runs at once if the session is already outdated.
+            active._outdatedRegistration = opcUaSession.Outdated.Register(
+                static state => ((ActiveSubscription)state!).OnSessionOutdated(),
+                active
+            );
+
             return active;
         }
 
@@ -412,16 +614,21 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
         /// Deletes the subscription on the server, so the shared session stops sending its values, and ends
         /// the channel. Calling it more than once has no further effect.
         /// </summary>
-        public async ValueTask StopAsync()
+        /// <param name="deleteOnServer">
+        /// <c>false</c> to only remove it from the client, when the session is closed anyway.
+        /// </param>
+        public async ValueTask StopAsync(bool deleteOnServer = true)
         {
             if (Interlocked.Exchange(ref _stopped, 1) != 0 || _subscription is null)
             {
                 return;
             }
 
+            await _outdatedRegistration.DisposeAsync();
+
             try
             {
-                if (_subscription.Created)
+                if (deleteOnServer && _subscription.Created)
                 {
                     // Disabling deletes the subscription on the server; disposing alone would only remove
                     // it from the client and leave it running on the session other data sources still use.
@@ -473,12 +680,97 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
                         variable,
                         change.Value,
                         receivedAt,
-                        _messageContext
+                        // Read per notification: the managed session may replace its inner session.
+                        Session.Session.MessageContext
                     )
                 );
             }
 
+            if (
+                _timeProvider.GetElapsedTime(Volatile.Read(ref _lastItemErrorCheck))
+                >= MonitoredItemErrorCheckInterval
+            )
+            {
+                ReportMonitoredItemErrors(subscription);
+            }
+
             return ValueTask.CompletedTask;
+        }
+
+        /// <summary>
+        /// Writes a <see cref="DataQuality.Bad"/> data point for every variable whose monitored item the server
+        /// rejected, e.g. because the node no longer exists after a server restart; without it the variable
+        /// would just go silent. Each error is reported once, and again only if it changes.
+        /// </summary>
+        /// <remarks>
+        /// The library keeps the result of creating an item in <see cref="IMonitoredItem.Error"/> and does not
+        /// pass it to the handler, so the items are checked on state changes, keep-alives and, throttled, data
+        /// changes.
+        /// </remarks>
+        private void ReportMonitoredItemErrors(ISubscription subscription)
+        {
+            Volatile.Write(ref _lastItemErrorCheck, _timeProvider.GetTimestamp());
+            DateTimeOffset receivedAt = _timeProvider.GetUtcNow();
+
+            lock (_reportedItemErrors)
+            {
+                foreach (IMonitoredItem item in subscription.MonitoredItems.Items)
+                {
+                    if (
+                        item.Name is null
+                        || !_variablesByItemName.TryGetValue(
+                            item.Name,
+                            out OpcUaDataSourceVariable? variable
+                        )
+                    )
+                    {
+                        continue;
+                    }
+
+                    if (item.Created || item.Error is not { } error || !ServiceResult.IsBad(error))
+                    {
+                        // Monitored (again): its values report the quality from now on.
+                        _reportedItemErrors.Remove(item.Name);
+                        continue;
+                    }
+
+                    uint code = error.StatusCode.Code;
+
+                    if (
+                        _reportedItemErrors.TryGetValue(item.Name, out uint reported)
+                        && reported == code
+                    )
+                    {
+                        continue;
+                    }
+
+                    _reportedItemErrors[item.Name] = code;
+
+                    _logger.LogWarning(
+                        "OPC UA server rejected monitoring {Path} of data source {SourceId}: {Error}",
+                        variable.Path,
+                        _sourceId,
+                        error
+                    );
+
+                    _channel.Writer.TryWrite(
+                        OpcUaDataPointMapper.ToDataPoint(
+                            _sourceId,
+                            variable,
+                            new DataValue(error.StatusCode),
+                            receivedAt,
+                            Session.Session.MessageContext
+                        )
+                    );
+                }
+            }
+        }
+
+        /// <summary>Ends the channel after the buffered values, so the reader moves to a new session.</summary>
+        private void OnSessionOutdated()
+        {
+            Volatile.Write(ref _outdated, 1);
+            _channel.Writer.TryComplete();
         }
 
         public ValueTask OnEventDataNotificationAsync(
@@ -501,6 +793,8 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
             PublishState publishStateMask
         )
         {
+            ReportMonitoredItemErrors(subscription);
+
             return ValueTask.CompletedTask;
         }
 
@@ -514,6 +808,11 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
             if (state == SubscriptionState.Deleted)
             {
                 _deleted.TrySetResult();
+            }
+            else if (state is SubscriptionState.Created or SubscriptionState.Modified)
+            {
+                // Modified follows creating or recreating the monitored items.
+                ReportMonitoredItemErrors(subscription);
             }
 
             return ValueTask.CompletedTask;

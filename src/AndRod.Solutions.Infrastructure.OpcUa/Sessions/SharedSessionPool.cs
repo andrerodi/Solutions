@@ -16,6 +16,10 @@ namespace AndRod.Solutions.Infrastructure.OpcUa.Sessions;
 /// A failed connect is never cached: the next acquire for that key tries again.
 /// </para>
 /// <para>
+/// <see cref="Retire"/> takes a session out of the pool while it is still leased: the next acquire connects a
+/// new session, and the retired one is closed once its last lease is released.
+/// </para>
+/// <para>
 /// The connect is not bound to the token of the caller that started it, so one caller giving up does not
 /// abort the connect for the others. It is only cancelled once nobody is waiting for it anymore.
 /// </para>
@@ -31,6 +35,9 @@ internal sealed class SharedSessionPool<TKey, TSession> : IAsyncDisposable
     private readonly ILogger _logger;
     private readonly Lock _lock = new();
     private readonly Dictionary<TKey, Entry> _entries = [];
+
+    /// <summary>Retired entries that are still leased, so <see cref="DisposeAsync"/> can close them too.</summary>
+    private readonly HashSet<Entry> _retired = [];
     private bool _disposed;
 
     /// <param name="closeSession">Closes and disposes a session that is no longer used.</param>
@@ -114,6 +121,35 @@ internal sealed class SharedSessionPool<TKey, TSession> : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Takes <paramref name="session"/> out of the pool, so the next <see cref="AcquireAsync"/> for
+    /// <paramref name="key"/> connects a new session. Existing leases keep working; the retired session is closed
+    /// when the last of them is released.
+    /// </summary>
+    /// <returns><c>false</c> if <paramref name="session"/> is not the current session of <paramref name="key"/>.</returns>
+    public bool Retire(TKey key, TSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        lock (_lock)
+        {
+            if (
+                _disposed
+                || !_entries.TryGetValue(key, out Entry? entry)
+                || !entry.Session.IsCompletedSuccessfully
+                || !ReferenceEquals(entry.Session.Result, session)
+            )
+            {
+                return false;
+            }
+
+            _entries.Remove(key);
+            _retired.Add(entry);
+
+            return true;
+        }
+    }
+
     /// <summary>Closes all sessions, even those still leased. Leases released afterwards do nothing.</summary>
     public async ValueTask DisposeAsync()
     {
@@ -127,8 +163,9 @@ internal sealed class SharedSessionPool<TKey, TSession> : IAsyncDisposable
             }
 
             _disposed = true;
-            entries = [.. _entries.Values];
+            entries = [.. _entries.Values, .. _retired];
             _entries.Clear();
+            _retired.Clear();
         }
 
         foreach (Entry entry in entries)
@@ -148,11 +185,14 @@ internal sealed class SharedSessionPool<TKey, TSession> : IAsyncDisposable
                 return;
             }
 
-            // Only remove the entry if it was not already replaced (after a failed connect) or cleared (dispose).
+            // Only remove the entry if it was not already replaced (after a failed connect or retire) or
+            // cleared (dispose).
             if (_entries.TryGetValue(entry.Key, out Entry? current) && ReferenceEquals(current, entry))
             {
                 _entries.Remove(entry.Key);
             }
+
+            _retired.Remove(entry);
         }
 
         await CloseAsync(entry).ConfigureAwait(false);

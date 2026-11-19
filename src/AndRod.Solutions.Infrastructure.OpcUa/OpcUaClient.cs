@@ -14,7 +14,9 @@ namespace AndRod.Solutions.Infrastructure.OpcUa;
 /// </summary>
 /// <remarks>
 /// Registered as a singleton, so all connectors share the same sessions. The sessions are
-/// <see cref="ManagedSession"/>s, which reconnect on their own after a connection loss.
+/// <see cref="ManagedSession"/>s, which reconnect on their own after a connection loss. When a session becomes
+/// outdated (see <see cref="OpcUaSession"/>), it is retired: the next acquire for that server opens a new session,
+/// and the old one is closed once no data source uses it anymore.
 /// </remarks>
 internal sealed class OpcUaClient : IAsyncDisposable
 {
@@ -22,7 +24,7 @@ internal sealed class OpcUaClient : IAsyncDisposable
 
     private readonly IManagedSessionFactory _sessionFactory;
     private readonly ILogger<OpcUaClient> _logger;
-    private readonly SharedSessionPool<OpcUaSessionKey, ManagedSession> _sessions;
+    private readonly SharedSessionPool<OpcUaSessionKey, OpcUaSession> _sessions;
 
     public OpcUaClient(IManagedSessionFactory sessionFactory, ILogger<OpcUaClient> logger)
     {
@@ -31,13 +33,16 @@ internal sealed class OpcUaClient : IAsyncDisposable
 
         _sessionFactory = sessionFactory;
         _logger = logger;
-        _sessions = new SharedSessionPool<OpcUaSessionKey, ManagedSession>(
+        _sessions = new SharedSessionPool<OpcUaSessionKey, OpcUaSession>(
             CloseSessionAsync,
             logger
         );
     }
 
-    /// <summary>The number of open (or opening) sessions.</summary>
+    /// <summary>
+    /// The number of sessions that data sources can acquire, open or still opening. Retired (outdated) sessions are
+    /// not counted, even while they stay open until their last data source moves on.
+    /// </summary>
     public int SessionCount => _sessions.Count;
 
     /// <summary>
@@ -45,7 +50,7 @@ internal sealed class OpcUaClient : IAsyncDisposable
     /// only if no data source is connected to that server yet. Dispose the lease to release the session.
     /// </summary>
     /// <exception cref="ServiceResultException">The server cannot be reached or rejects the login.</exception>
-    public Task<SharedSessionPool<OpcUaSessionKey, ManagedSession>.Lease> AcquireSessionAsync(
+    public Task<SharedSessionPool<OpcUaSessionKey, OpcUaSession>.Lease> AcquireSessionAsync(
         OpcUaDataSourceConfiguration configuration,
         CancellationToken cancellationToken = default
     )
@@ -68,7 +73,7 @@ internal sealed class OpcUaClient : IAsyncDisposable
         return _sessions.DisposeAsync();
     }
 
-    private async Task<ManagedSession> ConnectAsync(
+    private async Task<OpcUaSession> ConnectAsync(
         OpcUaSessionKey key,
         string password,
         CancellationToken cancellationToken
@@ -88,6 +93,9 @@ internal sealed class OpcUaClient : IAsyncDisposable
             }
         );
 
+        // Fails the connect on its first error instead of retrying until the server comes back.
+        InitialConnectFailFastPolicy reconnectPolicy = new(new ReconnectPolicy());
+
         ManagedSession session = await _sessionFactory.ConnectAsync(
             endpoint,
             builder =>
@@ -95,13 +103,48 @@ internal sealed class OpcUaClient : IAsyncDisposable
                     .UseEndpoint(key.EndpointUrl, key.SecurityMode, key.SecurityPolicyUri)
                     .WithSessionName($"AndRod.Solutions {key.EndpointUrl}")
                     .WithUserIdentity(CreateIdentity(key, password))
-                    .WithLoadComplexTypes(true),
+                    .WithReconnectPolicy(reconnectPolicy)
+                    // Reports changes of the server's types and namespaces; see OpcUaSession.
+                    .WithModelChangeTracking(true),
             cancellationToken
         );
+        reconnectPolicy.MarkConnected();
+
+        ServerModelSnapshot? snapshot;
+
+        try
+        {
+            // Loaded here instead of with WithLoadComplexTypes, to know which types the session relies on.
+            IReadOnlyCollection<NodeId> dataTypes = await ServerModelSnapshot.LoadComplexTypesAsync(
+                session,
+                cancellationToken
+            );
+
+            try
+            {
+                snapshot = await ServerModelSnapshot.ReadAsync(session, dataTypes, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Still usable; every server session change then counts as outdated.
+                _logger.LogWarning(ex, "Could not read the model of OPC UA server {Session}.", key);
+                snapshot = null;
+            }
+        }
+        catch
+        {
+            await CloseSessionAsync(session);
+            throw;
+        }
 
         _logger.LogInformation("Opened OPC UA session to {Session}.", key);
 
-        return session;
+        return new OpcUaSession(
+            session,
+            snapshot,
+            outdated => _sessions.Retire(key, outdated),
+            _logger
+        );
     }
 
     private static UserIdentity CreateIdentity(OpcUaSessionKey key, string password)
@@ -109,6 +152,13 @@ internal sealed class OpcUaClient : IAsyncDisposable
         return key.IsAnonymous
             ? new UserIdentity()
             : new UserIdentity(key.UserName, Encoding.UTF8.GetBytes(password));
+    }
+
+    private ValueTask CloseSessionAsync(OpcUaSession opcUaSession)
+    {
+        opcUaSession.Detach();
+
+        return CloseSessionAsync(opcUaSession.Session);
     }
 
     private async ValueTask CloseSessionAsync(ManagedSession session)

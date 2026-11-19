@@ -216,4 +216,70 @@ public class SharedSessionPoolTests
             pool.AcquireAsync("server-a", Connect("server-a"), TestContext.Current.CancellationToken)
         );
     }
+
+    [Fact]
+    public async Task Retire_NextAcquireConnectsNewSessionWhileOldStaysOpen()
+    {
+        await using SharedSessionPool<string, FakeSession> pool = CreatePool();
+        await using var old = await pool.AcquireAsync("server-a", Connect("server-a"), TestContext.Current.CancellationToken);
+
+        Assert.True(pool.Retire("server-a", old.Session));
+        await using var renewed = await pool.AcquireAsync("server-a", Connect("server-a"), TestContext.Current.CancellationToken);
+
+        Assert.NotSame(old.Session, renewed.Session);
+        Assert.Equal(2, _connectCount);
+        Assert.Equal(0, old.Session.CloseCount);
+        Assert.Equal(1, pool.LeaseCount("server-a"));
+    }
+
+    [Fact]
+    public async Task Retire_LastLeaseOfRetiredSessionReleased_ClosesItOnce()
+    {
+        await using SharedSessionPool<string, FakeSession> pool = CreatePool();
+        var old = await pool.AcquireAsync("server-a", Connect("server-a"), TestContext.Current.CancellationToken);
+        pool.Retire("server-a", old.Session);
+        await using var renewed = await pool.AcquireAsync("server-a", Connect("server-a"), TestContext.Current.CancellationToken);
+
+        await old.DisposeAsync();
+
+        Assert.Equal(1, old.Session.CloseCount);
+        Assert.Equal(0, renewed.Session.CloseCount);
+        Assert.Equal(1, pool.Count);
+    }
+
+    [Fact]
+    public async Task Retire_NotTheCurrentSession_ReturnsFalse()
+    {
+        await using SharedSessionPool<string, FakeSession> pool = CreatePool();
+        await using var current = await pool.AcquireAsync("server-a", Connect("server-a"), TestContext.Current.CancellationToken);
+
+        Assert.False(pool.Retire("server-a", new FakeSession("server-a")));
+        Assert.False(pool.Retire("server-b", current.Session));
+
+        await using var again = await pool.AcquireAsync("server-a", Connect("server-a"), TestContext.Current.CancellationToken);
+        Assert.Same(current.Session, again.Session);
+    }
+
+    [Fact]
+    public async Task Retire_Twice_SecondReturnsFalse()
+    {
+        await using SharedSessionPool<string, FakeSession> pool = CreatePool();
+        await using var lease = await pool.AcquireAsync("server-a", Connect("server-a"), TestContext.Current.CancellationToken);
+
+        Assert.True(pool.Retire("server-a", lease.Session));
+        Assert.False(pool.Retire("server-a", lease.Session));
+    }
+
+    [Fact]
+    public async Task DisposeAsync_ClosesRetiredSessionsStillLeased()
+    {
+        SharedSessionPool<string, FakeSession> pool = CreatePool();
+        var old = await pool.AcquireAsync("server-a", Connect("server-a"), TestContext.Current.CancellationToken);
+        pool.Retire("server-a", old.Session);
+
+        await pool.DisposeAsync();
+        await old.DisposeAsync();
+
+        Assert.Equal(1, old.Session.CloseCount);
+    }
 }

@@ -11,6 +11,10 @@ public sealed class DataSourceConnectorProvider(IEnumerable<IDataSourceConnector
 {
     private readonly IReadOnlyList<IDataSourceConnectorFactory> _factories = [.. factories];
 
+    /// <summary>
+    /// Creates a new <see cref="IDataSourceConnector"/> for the given <paramref name="source"/>.
+    /// The connector is not yet connected to the data source.
+    /// </summary>
     /// <returns>
     /// A new, not yet connected connector, or <see cref="ResultStatus.Error"/> if no registered factory
     /// supports the type of <paramref name="source"/>.
@@ -22,7 +26,9 @@ public sealed class DataSourceConnectorProvider(IEnumerable<IDataSourceConnector
         IDataSourceConnectorFactory? factory = _factories.FirstOrDefault(f => f.CanCreate(source));
 
         return factory is null
-            ? Result.Error($"No connector is registered for data sources of type '{source.GetType().Name}'.")
+            ? Result.Error(
+                $"No connector is registered for data sources of type '{source.GetType().Name}'."
+            )
             : Result.Success(factory.Create(source));
     }
 }

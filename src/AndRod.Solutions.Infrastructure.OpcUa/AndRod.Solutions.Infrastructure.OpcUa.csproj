@@ -17,6 +17,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="AndRod.Solutions.Infrastructure.OpcUa.Tests" />
     <InternalsVisibleTo Include="AndRod.Solutions.Infrastructure.OpcUa.Benchmarks" />
+    <InternalsVisibleTo Include="AndRod.Solutions.Infrastructure.OpcUa.IntegrationTests" />
   </ItemGroup>
 
 </Project>

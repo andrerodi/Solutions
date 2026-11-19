@@ -11,6 +11,10 @@ public sealed class DataTargetPublisherProvider(IEnumerable<IDataTargetPublisher
 {
     private readonly IReadOnlyList<IDataTargetPublisherFactory> _factories = [.. factories];
 
+    /// <summary>
+    /// Creates a new <see cref="IDataTargetPublisher"/> for the given <paramref name="target"/>.
+    /// The publisher is not yet connected to the target.
+    /// </summary>
     /// <returns>
     /// A new, not yet connected publisher, or <see cref="ResultStatus.Error"/> if no registered factory
     /// supports the type of <paramref name="target"/>.
@@ -22,7 +26,9 @@ public sealed class DataTargetPublisherProvider(IEnumerable<IDataTargetPublisher
         IDataTargetPublisherFactory? factory = _factories.FirstOrDefault(f => f.CanCreate(target));
 
         return factory is null
-            ? Result.Error($"No publisher is registered for data targets of type '{target.GetType().Name}'.")
+            ? Result.Error(
+                $"No publisher is registered for data targets of type '{target.GetType().Name}'."
+            )
             : Result.Success(factory.Create(target));
     }
 }
