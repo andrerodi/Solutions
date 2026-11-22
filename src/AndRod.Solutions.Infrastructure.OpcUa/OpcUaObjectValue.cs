@@ -46,11 +46,12 @@ internal sealed class OpcUaObjectValue
     /// <see cref="DataQuality.Uncertain"/> as long as a member has no value yet.
     /// </remarks>
     public DataPoint ToDataPoint(
-        DataSourceId sourceId,
+        DataSource source,
         DateTimeOffset receivedAt,
         IServiceMessageContext messageContext
     )
     {
+        ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(messageContext);
 
         Dictionary<string, object?> root = new(StringComparer.Ordinal);
@@ -79,8 +80,10 @@ internal sealed class OpcUaObjectValue
         }
 
         return new DataPoint(
-            sourceId,
+            source.Id,
+            source.Name,
             Variable.Id,
+            Variable.Name,
             Variable.Path,
             root,
             sourceTimestamp ?? receivedAt,

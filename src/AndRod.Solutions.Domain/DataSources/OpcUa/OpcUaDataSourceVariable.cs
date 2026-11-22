@@ -10,17 +10,52 @@ public sealed class OpcUaDataSourceVariable : DataSourceVariable
 {
     private OpcUaDataSourceVariable() { } // EF
 
-    private OpcUaDataSourceVariable(string path)
-        : base(path) { }
+    private OpcUaDataSourceVariable(string path, string name)
+        : base(path, name) { }
 
     /// <summary>
     /// Creates a new instance of <see cref="OpcUaDataSourceVariable"/> with the specified path.
     /// </summary>
     /// <param name="path">The path of the OPC UA variable endpoint.</param>
+    /// <param name="name">
+    /// The human readable name, typically the node's display name, e.g. <c>Temperature</c>. If <c>null</c> or
+    /// blank, the identifier part of <paramref name="path"/> is used, see <see cref="NameOf"/>.
+    /// </param>
     /// <returns>A new instance of <see cref="OpcUaDataSourceVariable"/>.</returns>
-    public static OpcUaDataSourceVariable Create(string path)
+    public static OpcUaDataSourceVariable Create(string path, string? name = null)
     {
-        return new OpcUaDataSourceVariable(path);
+        ArgumentNullException.ThrowIfNull(path);
+
+        return new OpcUaDataSourceVariable(
+            path,
+            string.IsNullOrWhiteSpace(name) ? NameOf(path) : name.Trim()
+        );
+    }
+
+    /// <summary>
+    /// The identifier of a node id without its namespace and type prefix, e.g. <c>Machine1.Temperature</c>
+    /// for <c>ns=2;s=Machine1.Temperature</c> and <c>2258</c> for <c>i=2258</c>. Returns
+    /// <paramref name="path"/> as is if it is no node id.
+    /// </summary>
+    public static string NameOf(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        ReadOnlySpan<char> rest = path;
+
+        if (rest.StartsWith("ns=", StringComparison.Ordinal) || rest.StartsWith("nsu=", StringComparison.Ordinal))
+        {
+            // A namespace URI has ';' escaped as %3B, so the first ';' ends the prefix.
+            int separator = rest.IndexOf(';');
+            rest = separator < 0 ? rest : rest[(separator + 1)..];
+        }
+
+        if (rest is [_, '=', _, ..])
+        {
+            rest = rest[2..];
+        }
+
+        return rest.IsWhiteSpace() ? path : rest.ToString();
     }
 }
 

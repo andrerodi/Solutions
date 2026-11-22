@@ -19,8 +19,8 @@ public class OpcUaDataPointMapperTests
     private static readonly DateTimeOffset ServerTime = new(2026, 11, 18, 10, 42, 2, TimeSpan.Zero);
     private static readonly DateTimeOffset ReceivedAt = new(2026, 11, 18, 10, 42, 3, TimeSpan.Zero);
 
-    private readonly OpcUaDataSourceVariable _variable = OpcUaDataSourceVariable.Create("ns=2;s=Machine1.Temperature");
-    private readonly DataSourceId _sourceId = DataSourceId.New();
+    private readonly OpcUaDataSourceVariable _variable = OpcUaDataSourceVariable.Create("ns=2;s=Machine1.Temperature", "Temperature");
+    private readonly OpcUaDataSource _source = OpcUaDataSource.Create("Press-01");
     private readonly ServiceMessageContext _messageContext = ServiceMessageContext.CreateEmpty(
         DefaultTelemetry.Create(_ => { })
     );
@@ -39,10 +39,12 @@ public class OpcUaDataPointMapperTests
     {
         var dataValue = new DataValue(new Variant(73.4), new StatusCode(GOOD), SourceTime, ServerTime);
 
-        DataPoint dataPoint = OpcUaDataPointMapper.ToDataPoint(_sourceId, _variable, dataValue, ReceivedAt, _messageContext);
+        DataPoint dataPoint = OpcUaDataPointMapper.ToDataPoint(_source, _variable, dataValue, ReceivedAt, _messageContext);
 
-        Assert.Equal(_sourceId, dataPoint.SourceId);
+        Assert.Equal(_source.Id, dataPoint.SourceId);
+        Assert.Equal("Press-01", dataPoint.SourceName);
         Assert.Equal(_variable.Id, dataPoint.VariableId);
+        Assert.Equal("Temperature", dataPoint.VariableName);
         Assert.Equal(_variable.Path, dataPoint.Path);
         Assert.Equal(73.4, dataPoint.Value);
         Assert.Equal(SourceTime, dataPoint.SourceTimestamp);
@@ -55,7 +57,7 @@ public class OpcUaDataPointMapperTests
     {
         var dataValue = new DataValue(Variant.From(new[] { 1.0, 2.0 }), new StatusCode(GOOD), SourceTime);
 
-        DataPoint dataPoint = OpcUaDataPointMapper.ToDataPoint(_sourceId, _variable, dataValue, ReceivedAt, _messageContext);
+        DataPoint dataPoint = OpcUaDataPointMapper.ToDataPoint(_source, _variable, dataValue, ReceivedAt, _messageContext);
 
         Assert.Equal(new[] { 1.0, 2.0 }, Assert.IsType<double[]>(dataPoint.Value));
     }
@@ -65,7 +67,7 @@ public class OpcUaDataPointMapperTests
     {
         var dataValue = new DataValue(new Variant(73.4), new StatusCode(GOOD), default, ServerTime);
 
-        DataPoint dataPoint = OpcUaDataPointMapper.ToDataPoint(_sourceId, _variable, dataValue, ReceivedAt, _messageContext);
+        DataPoint dataPoint = OpcUaDataPointMapper.ToDataPoint(_source, _variable, dataValue, ReceivedAt, _messageContext);
 
         Assert.Equal(ServerTime, dataPoint.SourceTimestamp);
     }
@@ -75,7 +77,7 @@ public class OpcUaDataPointMapperTests
     {
         var dataValue = new DataValue(new Variant(73.4), new StatusCode(BAD));
 
-        DataPoint dataPoint = OpcUaDataPointMapper.ToDataPoint(_sourceId, _variable, dataValue, ReceivedAt, _messageContext);
+        DataPoint dataPoint = OpcUaDataPointMapper.ToDataPoint(_source, _variable, dataValue, ReceivedAt, _messageContext);
 
         Assert.Equal(ReceivedAt, dataPoint.SourceTimestamp);
         Assert.Equal(DataQuality.Bad, dataPoint.Quality);
@@ -90,7 +92,7 @@ public class OpcUaDataPointMapperTests
             SourceTime
         );
 
-        DataPoint dataPoint = OpcUaDataPointMapper.ToDataPoint(_sourceId, _variable, dataValue, ReceivedAt, _messageContext);
+        DataPoint dataPoint = OpcUaDataPointMapper.ToDataPoint(_source, _variable, dataValue, ReceivedAt, _messageContext);
 
         var fields = Assert.IsType<Dictionary<string, object?>>(dataPoint.Value);
         Assert.Equal("M1", fields["Name"]);
@@ -109,7 +111,7 @@ public class OpcUaDataPointMapperTests
             SourceTime
         );
 
-        DataPoint dataPoint = OpcUaDataPointMapper.ToDataPoint(_sourceId, _variable, dataValue, ReceivedAt, _messageContext);
+        DataPoint dataPoint = OpcUaDataPointMapper.ToDataPoint(_source, _variable, dataValue, ReceivedAt, _messageContext);
 
         object?[] items = Assert.IsType<object?[]>(dataPoint.Value);
         Assert.Collection(
@@ -125,7 +127,7 @@ public class OpcUaDataPointMapperTests
         var extensionObject = new ExtensionObject(new Opc.Ua.Range(100, 0));
         var dataValue = new DataValue(new Variant(extensionObject), new StatusCode(GOOD), SourceTime);
 
-        DataPoint dataPoint = OpcUaDataPointMapper.ToDataPoint(_sourceId, _variable, dataValue, ReceivedAt, _messageContext);
+        DataPoint dataPoint = OpcUaDataPointMapper.ToDataPoint(_source, _variable, dataValue, ReceivedAt, _messageContext);
 
         JsonElement json = Assert.IsType<JsonElement>(dataPoint.Value);
         Assert.Equal(0, json.GetProperty("Low").GetDouble());

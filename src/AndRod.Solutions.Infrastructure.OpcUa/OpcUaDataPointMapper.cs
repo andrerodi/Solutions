@@ -32,19 +32,22 @@ internal static class OpcUaDataPointMapper
     /// </param>
     /// <remarks>The value contains only plain .NET types, see <see cref="OpcUaValueConverter"/>.</remarks>
     public static DataPoint ToDataPoint(
-        DataSourceId sourceId,
+        DataSource source,
         DataSourceVariable variable,
         DataValue dataValue,
         DateTimeOffset receivedAt,
         IServiceMessageContext messageContext
     )
     {
+        ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(variable);
         ArgumentNullException.ThrowIfNull(messageContext);
 
         return new DataPoint(
-            sourceId,
+            source.Id,
+            source.Name,
             variable.Id,
+            variable.Name,
             variable.Path,
             OpcUaValueConverter.ToPlainValue(dataValue.WrappedValue, messageContext),
             SourceTimestamp(dataValue, receivedAt),

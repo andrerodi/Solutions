@@ -33,7 +33,9 @@ public static class TopicTemplateExtensions
         placeholder switch
         {
             TopicTemplate.SourceIdPlaceholder => dataPoint.SourceId.Value.ToString(),
+            TopicTemplate.SourceNamePlaceholder => dataPoint.SourceName,
             TopicTemplate.VariableIdPlaceholder => dataPoint.VariableId.Value.ToString(),
+            TopicTemplate.VariableNamePlaceholder => dataPoint.VariableName,
             TopicTemplate.PathPlaceholder => dataPoint.Path,
             _ => null,
         };

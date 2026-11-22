@@ -9,7 +9,9 @@ public class TopicTemplateExtensionsTests
 {
     private static readonly DataPoint DataPoint = new(
         DataSourceId.New(),
+        "Press-01",
         DataSourceVariableId.New(),
+        "Temp",
         "ns=2;s=Line1/Temp",
         73.4,
         DateTimeOffset.UnixEpoch,
@@ -28,6 +30,14 @@ public class TopicTemplateExtensionsTests
             $"plant/{DataPoint.SourceId.Value}/{DataPoint.VariableId.Value}/ns=2;s=Line1/Temp",
             topic
         );
+    }
+
+    [Fact]
+    public void Render_FillsInNames()
+    {
+        string topic = TopicTemplate.Parse("plant.{sourceName}.{variableName}").Render(DataPoint, v => v);
+
+        Assert.Equal("plant.Press-01.Temp", topic);
     }
 
     [Fact]

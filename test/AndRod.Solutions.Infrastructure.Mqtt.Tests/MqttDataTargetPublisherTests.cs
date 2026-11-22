@@ -13,7 +13,9 @@ public class MqttDataTargetPublisherTests
 {
     private static readonly DataPoint DataPoint = new(
         DataSourceId.New(),
+        "Press-01",
         DataSourceVariableId.New(),
+        "Machine1/Temperature",
         "ns=2;s=Machine1.Temperature",
         73.4,
         new DateTimeOffset(2026, 11, 18, 10, 42, 1, TimeSpan.Zero),
@@ -92,6 +94,17 @@ public class MqttDataTargetPublisherTests
         );
 
         Assert.Equal($"plant/{DataPoint.SourceId.Value}/{DataPoint.VariableId.Value}/Line1%2FTemp", topic);
+    }
+
+    [Fact]
+    public void RenderTopic_FillsNamesAndEscapesThem()
+    {
+        string topic = MqttDataTargetPublisher.RenderTopic(
+            [MqttTopicLevel.Literal("plant"), MqttTopicLevel.SourceName, MqttTopicLevel.VariableName],
+            DataPoint
+        );
+
+        Assert.Equal("plant/Press-01/Machine1%2FTemperature", topic);
     }
 
     [Fact]

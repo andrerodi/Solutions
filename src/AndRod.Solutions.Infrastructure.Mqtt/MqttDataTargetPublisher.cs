@@ -250,6 +250,8 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
                     MqttTopicLevelKind.SourceId => dataPoint.SourceId.Value.ToString(),
                     MqttTopicLevelKind.VariableId => dataPoint.VariableId.Value.ToString(),
                     MqttTopicLevelKind.Path => EscapeTopicLevel(dataPoint.Path),
+                    MqttTopicLevelKind.VariableName => EscapeTopicLevel(dataPoint.VariableName),
+                    MqttTopicLevelKind.SourceName => EscapeTopicLevel(dataPoint.SourceName),
                     _ => throw new InvalidOperationException($"Unknown MQTT topic level kind '{level.Kind}'."),
                 }
             )

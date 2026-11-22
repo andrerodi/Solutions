@@ -14,6 +14,7 @@ internal sealed class DataSourceVariableEntityConfiguration
         builder.Property(x => x.Id).ValueGeneratedNever();
 
         builder.Property(x => x.Path).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.Name).HasMaxLength(DataSourceVariable.MaxNameLength).IsRequired();
 
         // Backs the "no duplicate paths" rule of DataSource.AddVariableEndpoint.
         builder

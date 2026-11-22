@@ -22,9 +22,21 @@ public sealed partial class TopicTemplate
     /// <summary>The variable's path within its source, e.g. <c>ns=2;s=Machine1.Temperature</c>.</summary>
     public const string PathPlaceholder = "path";
 
+    /// <summary>The name of the data source the value was read from, e.g. <c>Press-01</c>.</summary>
+    public const string SourceNamePlaceholder = "sourceName";
+
+    /// <summary>The human readable name of the variable, e.g. <c>Temperature</c>.</summary>
+    public const string VariableNamePlaceholder = "variableName";
+
     /// <summary>All placeholder names a template may use.</summary>
     public static IReadOnlyList<string> KnownPlaceholders { get; } =
-        [SourceIdPlaceholder, VariableIdPlaceholder, PathPlaceholder];
+        [
+            SourceIdPlaceholder,
+            SourceNamePlaceholder,
+            VariableIdPlaceholder,
+            VariableNamePlaceholder,
+            PathPlaceholder,
+        ];
 
     private readonly Segment[] _segments;
 

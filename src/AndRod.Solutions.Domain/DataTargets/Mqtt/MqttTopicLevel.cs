@@ -14,11 +14,17 @@ public enum MqttTopicLevelKind
 
     /// <summary>The variable's path within its source, e.g. <c>ns=2;s=Machine1.Temperature</c>.</summary>
     Path = 3,
+
+    /// <summary>The human readable name of the variable, e.g. <c>Temperature</c>.</summary>
+    VariableName = 4,
+
+    /// <summary>The name of the data source the value was read from, e.g. <c>Press-01</c>.</summary>
+    SourceName = 5,
 }
 
 /// <summary>
 /// One level of an MQTT topic, i.e. the part between two <c>/</c>. A topic is composed of an ordered
-/// list of levels, e.g. <c>[Text "plant", SourceId, Path]</c> publishes to <c>plant/0193…/ns=2;s=Machine1.Temperature</c>.
+/// list of levels, e.g. <c>[Text "plant", SourceName, VariableName]</c> publishes to <c>plant/Press-01/Temperature</c>.
 /// </summary>
 /// <remarks>
 /// Values filled in per data point are percent-encoded by the publisher (<c>/</c>, <c>+</c>, <c>#</c>, <c>NUL</c>
@@ -35,6 +41,12 @@ public sealed record MqttTopicLevel
 
     /// <summary>A level filled with the variable's path.</summary>
     public static MqttTopicLevel Path { get; } = new(MqttTopicLevelKind.Path, null);
+
+    /// <summary>A level filled with the variable's name.</summary>
+    public static MqttTopicLevel VariableName { get; } = new(MqttTopicLevelKind.VariableName, null);
+
+    /// <summary>A level filled with the data source's name.</summary>
+    public static MqttTopicLevel SourceName { get; } = new(MqttTopicLevelKind.SourceName, null);
 
     private MqttTopicLevel(MqttTopicLevelKind kind, string? text) // also used by EF
     {
@@ -67,6 +79,8 @@ public sealed record MqttTopicLevel
             MqttTopicLevelKind.SourceId => SourceId,
             MqttTopicLevelKind.VariableId => VariableId,
             MqttTopicLevelKind.Path => Path,
+            MqttTopicLevelKind.VariableName => VariableName,
+            MqttTopicLevelKind.SourceName => SourceName,
             _ => new MqttTopicLevel(kind, null), // rejected by the validator
         };
 
@@ -78,6 +92,8 @@ public sealed record MqttTopicLevel
             MqttTopicLevelKind.SourceId => "{sourceId}",
             MqttTopicLevelKind.VariableId => "{variableId}",
             MqttTopicLevelKind.Path => "{path}",
+            MqttTopicLevelKind.VariableName => "{variableName}",
+            MqttTopicLevelKind.SourceName => "{sourceName}",
             _ => $"{{{Kind}}}",
         };
 }

@@ -215,9 +215,9 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
             for (int i = 0; i < variables.Length; i++)
             {
                 dataPoints[i] =
-                    objects[i]?.ToDataPoint(_source.Id, receivedAt, session.MessageContext)
+                    objects[i]?.ToDataPoint(_source, receivedAt, session.MessageContext)
                     ?? OpcUaDataPointMapper.ToDataPoint(
-                        _source.Id,
+                        _source,
                         variables[i],
                         browseFailures[i] ?? results[2 * i],
                         receivedAt,
@@ -665,6 +665,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
             TaskCreationOptions.RunContinuationsAsynchronously
         );
         private readonly DataSourceId _sourceId;
+        private readonly OpcUaDataSource _source;
         private readonly OpcUaDataSourceVariable[] _variables;
 
         // Filled before the monitored items are added, and only read afterwards.
@@ -696,6 +697,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
         {
             Session = session;
             _sourceId = source.Id;
+            _source = source;
             _variables = [.. source.OpcUaVariableEndpoints];
             _timeProvider = timeProvider;
             _logger = logger;
@@ -879,7 +881,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
         {
             _channel.Writer.TryWrite(
                 OpcUaDataPointMapper.ToDataPoint(
-                    _sourceId,
+                    _source,
                     variable,
                     DataValue.FromStatusCode(statusCode),
                     _timeProvider.GetUtcNow(),
@@ -983,7 +985,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
 
                 _channel.Writer.TryWrite(
                     OpcUaDataPointMapper.ToDataPoint(
-                        _sourceId,
+                        _source,
                         variable,
                         change.Value,
                         receivedAt,
@@ -996,7 +998,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
             foreach (OpcUaObjectValue changed in changedObjects ?? [])
             {
                 _channel.Writer.TryWrite(
-                    changed.ToDataPoint(_sourceId, receivedAt, Session.Session.MessageContext)
+                    changed.ToDataPoint(_source, receivedAt, Session.Session.MessageContext)
                 );
             }
 
@@ -1079,7 +1081,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
                         );
                         objectValue.SetValue(member.MemberIndex, DataValue.FromStatusCode(error.StatusCode));
                         _channel.Writer.TryWrite(
-                            objectValue.ToDataPoint(_sourceId, receivedAt, Session.Session.MessageContext)
+                            objectValue.ToDataPoint(_source, receivedAt, Session.Session.MessageContext)
                         );
 
                         continue;
@@ -1094,7 +1096,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
 
                     _channel.Writer.TryWrite(
                         OpcUaDataPointMapper.ToDataPoint(
-                            _sourceId,
+                            _source,
                             variable,
                             DataValue.FromStatusCode(error.StatusCode),
                             receivedAt,

@@ -7,7 +7,7 @@ namespace AndRod.Solutions.Infrastructure.OpcUa.Tests;
 
 public class OpcUaObjectValueTests
 {
-    private static readonly DataSourceId SourceId = DataSourceId.New();
+    private static readonly OpcUaDataSource Source = OpcUaDataSource.Create("Boiler house");
     private static readonly DateTimeOffset ReceivedAt = new(2026, 11, 19, 12, 0, 0, TimeSpan.Zero);
     private static readonly IServiceMessageContext MessageContext = ServiceMessageContext.CreateEmpty(null!);
     private static readonly OpcUaDataSourceVariable Boiler = OpcUaDataSourceVariable.Create("ns=3;s=Boiler");
@@ -30,10 +30,12 @@ public class OpcUaObjectValueTests
         value.SetValue(1, Good(true, at));
         value.SetValue(2, Good(1200, at));
 
-        DataPoint dataPoint = value.ToDataPoint(SourceId, ReceivedAt, MessageContext);
+        DataPoint dataPoint = value.ToDataPoint(Source, ReceivedAt, MessageContext);
 
-        Assert.Equal(SourceId, dataPoint.SourceId);
+        Assert.Equal(Source.Id, dataPoint.SourceId);
+        Assert.Equal("Boiler house", dataPoint.SourceName);
         Assert.Equal(Boiler.Id, dataPoint.VariableId);
+        Assert.Equal("Boiler", dataPoint.VariableName);
         Assert.Equal("ns=3;s=Boiler", dataPoint.Path);
         Assert.Equal(DataQuality.Good, dataPoint.Quality);
         Dictionary<string, object?> root = ValueOf(dataPoint);
@@ -50,7 +52,7 @@ public class OpcUaObjectValueTests
         OpcUaObjectValue value = new(Boiler, [Member("Pressure"), Member("HeaterState")]);
         value.SetValue(0, Good(100065.0, DateTime.UtcNow));
 
-        DataPoint dataPoint = value.ToDataPoint(SourceId, ReceivedAt, MessageContext);
+        DataPoint dataPoint = value.ToDataPoint(Source, ReceivedAt, MessageContext);
 
         Assert.Null(ValueOf(dataPoint)["HeaterState"]);
         Assert.Equal(DataQuality.Uncertain, dataPoint.Quality);
@@ -63,7 +65,7 @@ public class OpcUaObjectValueTests
         value.SetValue(0, Good(100065.0, DateTime.UtcNow));
         value.SetValue(1, DataValue.FromStatusCode(StatusCodes.BadSensorFailure));
 
-        Assert.Equal(DataQuality.Bad, value.ToDataPoint(SourceId, ReceivedAt, MessageContext).Quality);
+        Assert.Equal(DataQuality.Bad, value.ToDataPoint(Source, ReceivedAt, MessageContext).Quality);
     }
 
     [Fact]
@@ -75,7 +77,7 @@ public class OpcUaObjectValueTests
         value.SetValue(0, Good(100065.0, newer));
         value.SetValue(1, Good(1, older));
 
-        DataPoint dataPoint = value.ToDataPoint(SourceId, ReceivedAt, MessageContext);
+        DataPoint dataPoint = value.ToDataPoint(Source, ReceivedAt, MessageContext);
 
         Assert.Equal(new DateTimeOffset(newer), dataPoint.SourceTimestamp);
         Assert.Equal(ReceivedAt, dataPoint.ReceivedTimestamp);
@@ -86,7 +88,7 @@ public class OpcUaObjectValueTests
     {
         OpcUaObjectValue value = new(Boiler, [Member("Pressure")]);
 
-        Assert.Equal(ReceivedAt, value.ToDataPoint(SourceId, ReceivedAt, MessageContext).SourceTimestamp);
+        Assert.Equal(ReceivedAt, value.ToDataPoint(Source, ReceivedAt, MessageContext).SourceTimestamp);
     }
 
     [Fact]
@@ -94,7 +96,7 @@ public class OpcUaObjectValueTests
     {
         OpcUaObjectValue value = new(Boiler, []);
 
-        DataPoint dataPoint = value.ToDataPoint(SourceId, ReceivedAt, MessageContext);
+        DataPoint dataPoint = value.ToDataPoint(Source, ReceivedAt, MessageContext);
 
         Assert.Empty(ValueOf(dataPoint));
         Assert.Equal(DataQuality.Good, dataPoint.Quality);
@@ -107,7 +109,7 @@ public class OpcUaObjectValueTests
         value.SetValue(0, Good(1.0, DateTime.UtcNow));
         value.SetValue(0, Good(2.0, DateTime.UtcNow));
 
-        Assert.Equal(2.0, ValueOf(value.ToDataPoint(SourceId, ReceivedAt, MessageContext))["Pressure"]);
+        Assert.Equal(2.0, ValueOf(value.ToDataPoint(Source, ReceivedAt, MessageContext))["Pressure"]);
     }
 
     [Fact]
@@ -118,6 +120,6 @@ public class OpcUaObjectValueTests
         value.SetValue(0, Good("on", DateTime.UtcNow));
         value.SetValue(1, Good(1200, DateTime.UtcNow));
 
-        Assert.Equal("on", ValueOf(value.ToDataPoint(SourceId, ReceivedAt, MessageContext))["Motor"]);
+        Assert.Equal("on", ValueOf(value.ToDataPoint(Source, ReceivedAt, MessageContext))["Motor"]);
     }
 }
