@@ -1,0 +1,114 @@
+@using AndRod.Solutions.Application.DataSources.DeleteDataSource
+@using AndRod.Solutions.Application.DataSources.GetDataSources
+@using AndRod.Solutions.Domain.DataSources
+@inject ScopedMediator Mediator
+@inject IDialogService DialogService
+
+<MudStack Row AlignItems="AlignItems.Center" Class="mb-3">
+    <MudText Color="Color.Secondary">The servers values are read from, and which of their variables.</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+               OnClick="CreateAsync">
+        New OPC UA source
+    </MudButton>
+</MudStack>
+
+<MudTable Items="_sources" Loading="_loading" Dense Hover Outlined Elevation="0" T="DataSourceSummary">
+    <HeaderContent>
+        <MudTh>Name</MudTh>
+        <MudTh>Type</MudTh>
+        <MudTh>Endpoint</MudTh>
+        <MudTh>Variables</MudTh>
+        <MudTh>Used by</MudTh>
+        <MudTh />
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Name">@context.Name</MudTd>
+        <MudTd DataLabel="Type"><MudChip T="string" Size="Size.Small">@context.Kind</MudChip></MudTd>
+        <MudTd DataLabel="Endpoint"><code>@context.Endpoint</code></MudTd>
+        <MudTd DataLabel="Variables">@context.VariableCount</MudTd>
+        <MudTd DataLabel="Used by"><RouteChips Names="context.RouteNames" /></MudTd>
+        <MudTd Style="text-align: right; white-space: nowrap">
+            <MudTooltip Text="Variables">
+                <MudIconButton Icon="@Icons.Material.Filled.DataObject" Size="Size.Small"
+                               OnClick="() => EditVariablesAsync(context)" />
+            </MudTooltip>
+            <MudTooltip Text="Edit">
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
+                               OnClick="() => EditAsync(context.Id)" />
+            </MudTooltip>
+            <MudTooltip Text="@(context.RouteNames.Count > 0 ? "Used by routes; change or delete them first" : "Delete")">
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                               Disabled="context.RouteNames.Count > 0" OnClick="() => DeleteAsync(context)" />
+            </MudTooltip>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Color="Color.Secondary">No data sources yet.</MudText>
+    </NoRecordsContent>
+</MudTable>
+
+@code {
+    private IReadOnlyList<DataSourceSummary> _sources = [];
+    private bool _loading = true;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _sources = await Mediator.QueryAsync(new GetDataSourcesQuery());
+        _loading = false;
+    }
+
+    private Task CreateAsync() => EditAsync(null);
+
+    private async Task EditAsync(DataSourceId? id)
+    {
+        DialogParameters<OpcUaDataSourceDialog> parameters = new() { { x => x.Id, id } };
+        IDialogReference dialog = await DialogService.ShowAsync<OpcUaDataSourceDialog>(
+            id is null ? "New OPC UA data source" : "Edit OPC UA data source",
+            parameters,
+            ResultMessages.DialogOptions()
+        );
+
+        if (await dialog.Result is { Canceled: false })
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task EditVariablesAsync(DataSourceSummary source)
+    {
+        DialogParameters<DataSourceVariablesDialog> parameters = new() { { x => x.Id, source.Id } };
+        IDialogReference dialog = await DialogService.ShowAsync<DataSourceVariablesDialog>(
+            $"Variables of {source.Name}",
+            parameters,
+            ResultMessages.DialogOptions(MaxWidth.ExtraLarge)
+        );
+
+        // Variables are saved as they are added or removed, so reload also when the dialog is just closed.
+        await dialog.Result;
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(DataSourceSummary source)
+    {
+        DialogParameters<ConfirmDeleteDialog> parameters = new()
+        {
+            { x => x.What, "data source" },
+            { x => x.Name, source.Name },
+            { x => x.Delete, () => Mediator.SendAsync(new DeleteDataSourceCommand(source.Id)) },
+        };
+        IDialogReference dialog = await DialogService.ShowAsync<ConfirmDeleteDialog>(
+            "Delete data source",
+            parameters,
+            ResultMessages.DialogOptions(MaxWidth.ExtraSmall)
+        );
+
+        if (await dialog.Result is { Canceled: false })
+        {
+            await LoadAsync();
+        }
+    }
+}

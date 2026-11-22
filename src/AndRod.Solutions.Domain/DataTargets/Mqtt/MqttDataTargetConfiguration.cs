@@ -40,6 +40,18 @@ public sealed class MqttDataTargetConfiguration : DataTargetConfiguration
         return new MqttDataTargetConfiguration(brokerAddress, topicLevels);
     }
 
+    /// <summary>Changes the values in place, see <see cref="MqttDataTarget.Reconfigure"/>.</summary>
+    internal void Update(Uri brokerUrl, IEnumerable<MqttTopicLevel> topicLevels)
+    {
+        ArgumentNullException.ThrowIfNull(brokerUrl, nameof(brokerUrl));
+        ArgumentNullException.ThrowIfNull(topicLevels, nameof(topicLevels));
+
+        MqttTopicLevel[] levels = [.. topicLevels];
+        BrokerUrl = brokerUrl;
+        _topicLevels.Clear();
+        _topicLevels.AddRange(levels);
+    }
+
     /// <summary>
     /// The URL of the MQTT broker to which the data target will connect.
     /// This URL is used to establish a connection with the broker for publishing and subscribing to messages.

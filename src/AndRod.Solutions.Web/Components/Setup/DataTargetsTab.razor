@@ -1,0 +1,114 @@
+@using AndRod.Solutions.Application.DataTargets.DeleteDataTarget
+@using AndRod.Solutions.Application.DataTargets.GetDataTargets
+@using AndRod.Solutions.Domain.DataTargets
+@inject ScopedMediator Mediator
+@inject IDialogService DialogService
+
+<MudStack Row AlignItems="AlignItems.Center" Class="mb-3">
+    <MudText Color="Color.Secondary">The brokers values are published to.</MudText>
+    <MudSpacer />
+    <MudMenu Label="New target" StartIcon="@Icons.Material.Filled.Add" EndIcon="@Icons.Material.Filled.ArrowDropDown"
+             Variant="Variant.Filled" Color="Color.Primary" AnchorOrigin="Origin.BottomRight"
+             TransformOrigin="Origin.TopRight">
+        <MudMenuItem OnClick="() => EditAsync(DataTargetKind.Mqtt, null)">MQTT</MudMenuItem>
+        <MudMenuItem OnClick="() => EditAsync(DataTargetKind.RabbitMq, null)">RabbitMQ</MudMenuItem>
+    </MudMenu>
+</MudStack>
+
+<MudTable Items="_targets" Loading="_loading" Dense Hover Outlined Elevation="0" T="DataTargetSummary">
+    <HeaderContent>
+        <MudTh>Name</MudTh>
+        <MudTh>Type</MudTh>
+        <MudTh>Broker</MudTh>
+        <MudTh>Topic / routing</MudTh>
+        <MudTh>Used by</MudTh>
+        <MudTh />
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Name">@context.Name</MudTd>
+        <MudTd DataLabel="Type"><MudChip T="string" Size="Size.Small">@KindText(context.Kind)</MudChip></MudTd>
+        <MudTd DataLabel="Broker"><code>@context.Broker</code></MudTd>
+        <MudTd DataLabel="Topic / routing"><code>@context.Destination</code></MudTd>
+        <MudTd DataLabel="Used by"><RouteChips Names="context.RouteNames" /></MudTd>
+        <MudTd Style="text-align: right; white-space: nowrap">
+            <MudTooltip Text="Edit">
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
+                               OnClick="() => EditAsync(context.Kind, context.Id)" />
+            </MudTooltip>
+            <MudTooltip Text="@(context.RouteNames.Count > 0 ? "Used by routes; change or delete them first" : "Delete")">
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                               Disabled="context.RouteNames.Count > 0" OnClick="() => DeleteAsync(context)" />
+            </MudTooltip>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Color="Color.Secondary">No data targets yet.</MudText>
+    </NoRecordsContent>
+</MudTable>
+
+@code {
+    private IReadOnlyList<DataTargetSummary> _targets = [];
+    private bool _loading = true;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _targets = await Mediator.QueryAsync(new GetDataTargetsQuery());
+        _loading = false;
+    }
+
+    private static string KindText(DataTargetKind kind) =>
+        kind switch
+        {
+            DataTargetKind.Mqtt => "MQTT",
+            DataTargetKind.RabbitMq => "RabbitMQ",
+            _ => kind.ToString(),
+        };
+
+    private async Task EditAsync(DataTargetKind kind, DataTargetId? id)
+    {
+        string title = $"{(id is null ? "New" : "Edit")} {KindText(kind)} data target";
+        DialogOptions options = ResultMessages.DialogOptions(MaxWidth.Medium);
+
+        IDialogReference dialog = kind switch
+        {
+            DataTargetKind.Mqtt => await DialogService.ShowAsync<MqttDataTargetDialog>(
+                title,
+                new DialogParameters<MqttDataTargetDialog> { { x => x.Id, id } },
+                options
+            ),
+            _ => await DialogService.ShowAsync<RabbitMqDataTargetDialog>(
+                title,
+                new DialogParameters<RabbitMqDataTargetDialog> { { x => x.Id, id } },
+                options
+            ),
+        };
+
+        if (await dialog.Result is { Canceled: false })
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task DeleteAsync(DataTargetSummary target)
+    {
+        DialogParameters<ConfirmDeleteDialog> parameters = new()
+        {
+            { x => x.What, "data target" },
+            { x => x.Name, target.Name },
+            { x => x.Delete, () => Mediator.SendAsync(new DeleteDataTargetCommand(target.Id)) },
+        };
+        IDialogReference dialog = await DialogService.ShowAsync<ConfirmDeleteDialog>(
+            "Delete data target",
+            parameters,
+            ResultMessages.DialogOptions(MaxWidth.ExtraSmall)
+        );
+
+        if (await dialog.Result is { Canceled: false })
+        {
+            await LoadAsync();
+        }
+    }
+}

@@ -5,8 +5,8 @@ using AndRod.Solutions.Infrastructure.DependencyInjection;
 using AndRod.Solutions.Infrastructure.Mqtt.DependencyInjection;
 using AndRod.Solutions.Infrastructure.OpcUa.DependencyInjection;
 using AndRod.Solutions.Infrastructure.Persistence;
-using AndRod.Solutions.Web.Browsing;
 using AndRod.Solutions.Web.Components;
+using AndRod.Solutions.Web.Setup;
 using Microsoft.EntityFrameworkCore;
 using MudBlazor.Services;
 
@@ -27,9 +27,7 @@ builder
     .AddOpcUaInfrastructure(o => builder.Configuration.GetSection("OpcUa").Bind(o))
     .AddMqttInfrastructure();
 
-builder.Services.Configure<OpcUaBrowserOptions>(
-    builder.Configuration.GetSection(OpcUaBrowserOptions.SECTION_NAME)
-);
+builder.Services.AddSingleton<ScopedMediator>();
 
 builder.Services.AddMudServices();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();

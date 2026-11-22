@@ -1,5 +1,4 @@
 using AndRod.Solutions.Application.Persistence;
-using AndRod.Solutions.Domain.DataTargets;
 using AndRod.Solutions.Domain.Routes;
 using Ardalis.Result;
 using Ardalis.Result.FluentValidation;
@@ -23,28 +22,19 @@ internal sealed class CreateRouteCommandHandler(IAppDbContext db, IValidator<Rou
             return NameConflict(command.Name);
         }
 
-        if (!await db.DataSources.AnyAsync(s => s.Id == command.SourceId, cancellationToken))
+        Result references = await RouteReferences.CheckExistAsync(
+            db,
+            command.SourceId,
+            command.TargetIds,
+            cancellationToken
+        );
+
+        if (!references.IsSuccess)
         {
-            return Result.NotFound($"Data source '{command.SourceId}' does not exist.");
+            return Result.NotFound([.. references.Errors]);
         }
 
-        DataTargetId[] targetIds = [.. command.TargetIds.Distinct()];
-
-        List<DataTargetId> existingTargetIds = await db
-            .DataTargets.Where(t => targetIds.Contains(t.Id))
-            .Select(t => t.Id)
-            .ToListAsync(cancellationToken);
-
-        DataTargetId[] missingTargetIds = [.. targetIds.Except(existingTargetIds)];
-
-        if (missingTargetIds.Length > 0)
-        {
-            return Result.NotFound(
-                [.. missingTargetIds.Select(id => $"Data target '{id}' does not exist.")]
-            );
-        }
-
-        Route route = Route.Create(command.Name, command.SourceId, targetIds);
+        Route route = Route.Create(command.Name, command.SourceId, command.TargetIds);
 
         ValidationResult validation = await routeValidator.ValidateAsync(route, cancellationToken);
 
@@ -78,5 +68,5 @@ internal sealed class CreateRouteCommandHandler(IAppDbContext db, IValidator<Rou
         db.Routes.AnyAsync(r => r.Name == name, cancellationToken);
 
     private static Result<RouteId> NameConflict(string name) =>
-        Result.Conflict($"A route named '{name}' already exists.");
+        Result.Conflict(RouteReferences.NameConflictMessage(name));
 }

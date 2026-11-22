@@ -33,6 +33,20 @@ public sealed class OpcUaDataSourceConfiguration : DataSourceConfiguration
         Password = password;
     }
 
+    /// <summary>Changes the values in place, see <see cref="OpcUaDataSource.Reconfigure"/>.</summary>
+    internal void Update(Uri endpointUrl, string securityPolicy, string userName, Secret password)
+    {
+        ArgumentNullException.ThrowIfNull(endpointUrl, nameof(endpointUrl));
+        ArgumentNullException.ThrowIfNull(securityPolicy, nameof(securityPolicy));
+        ArgumentNullException.ThrowIfNull(userName, nameof(userName));
+        ArgumentNullException.ThrowIfNull(password, nameof(password));
+
+        EndpointUrl = endpointUrl;
+        SecurityPolicy = securityPolicy;
+        UserName = userName;
+        Password = password;
+    }
+
     public Uri EndpointUrl { get; private set; }
     public string SecurityPolicy { get; private set; }
     public string UserName { get; private set; }

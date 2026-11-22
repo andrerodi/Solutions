@@ -1,3 +1,4 @@
+using AndRod.Solutions.Base.Domain.ValueObjects;
 using FluentValidation;
 
 namespace AndRod.Solutions.Domain.DataSources.OpcUa;
@@ -38,6 +39,12 @@ public sealed class OpcUaDataSource : DataSource
     /// <returns><c>true</c> if it was removed; <c>false</c> if the source did not contain it.</returns>
     public bool RemoveVariableEndpoint(OpcUaDataSourceVariable variableEndpoint) =>
         base.RemoveVariableEndpoint(variableEndpoint);
+
+    /// <summary>
+    /// Changes the server and login of this data source. The configuration keeps its identity; only its values change.
+    /// </summary>
+    public void Reconfigure(Uri endpointUrl, string securityPolicy, string userName, Secret password) =>
+        Configuration.Update(endpointUrl, securityPolicy, userName, password);
 
     /// <summary>
     /// Creates a new instance of <see cref="OpcUaDataSource"/> with the specified name and a default configuration.

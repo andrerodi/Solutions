@@ -44,6 +44,14 @@ public abstract class DataSource : AggregateRoot<DataSourceId>
     /// </summary>
     public DataSourceConfiguration Configuration { get; protected set; }
 
+    /// <summary>Gives the data source a new name. Uniqueness is checked by the application layer.</summary>
+    public void Rename(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        Name = name;
+    }
+
     // TODO: We need to push the variable endpoint events to the event bus so that they can be processed by the variable endpoint service.
 
     private readonly HashSet<DataSourceVariable> _variableEndpoints = [];

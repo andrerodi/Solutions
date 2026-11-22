@@ -1,0 +1,137 @@
+@using AndRod.Solutions.Application.DataSources.CreateOpcUaDataSource
+@using AndRod.Solutions.Application.DataSources.GetOpcUaDataSource
+@using AndRod.Solutions.Application.DataSources.UpdateOpcUaDataSource
+@using AndRod.Solutions.Domain.DataSources
+@inject ScopedMediator Mediator
+
+@* Creates an OPC UA data source, or edits its name, server and login. *@
+
+<MudDialog>
+    <DialogContent>
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate Color="Color.Primary" />
+        }
+        else
+        {
+            <ErrorList Messages="_errors" />
+            <MudStack Spacing="3">
+                <MudTextField @bind-Value="_name" Label="Name" Required Immediate
+                              HelperText="3 to 100 letters, digits, spaces, '-' or '_'" />
+                <MudTextField @bind-Value="_endpointUrl" Label="Endpoint URL" Required Immediate
+                              Placeholder="opc.tcp://plc:4840" />
+                <MudSelect T="string" @bind-Value="_securityPolicy" Label="Security policy">
+                    @foreach (string policy in SecurityPolicies())
+                    {
+                        <MudSelectItem Value="policy">@policy</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudTextField @bind-Value="_userName" Label="User name" Immediate
+                              HelperText="Leave empty for anonymous access" />
+                @if (!string.IsNullOrWhiteSpace(_userName))
+                {
+                    <MudTextField @bind-Value="_password" Label="Password" InputType="InputType.Password"
+                                  Immediate
+                                  HelperText="@(_hasPassword ? "Leave empty to keep the stored password" : "Required for this user")" />
+                }
+            </MudStack>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_loading || _saving" OnClick="SaveAsync">
+            @(_saving ? "Saving…" : "Save")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly string[] KnownSecurityPolicies =
+    [
+        "None",
+        "Basic256Sha256",
+        "Aes128_Sha256_RsaOaep",
+        "Aes256_Sha256_RsaPss",
+        "Basic256",
+        "Basic128Rsa15",
+    ];
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>The data source to edit; <c>null</c> to create one.</summary>
+    [Parameter]
+    public DataSourceId? Id { get; set; }
+
+    private bool _loading = true;
+    private bool _saving;
+    private IReadOnlyList<string>? _errors;
+
+    private long _version;
+    private string _name = "";
+    private string _endpointUrl = "";
+    private string _securityPolicy = "None";
+    private string _userName = "";
+    private string _password = "";
+    private bool _hasPassword;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Id is { } id)
+        {
+            Result<OpcUaDataSourceDetails> details = await Mediator.QueryAsync(new GetOpcUaDataSourceQuery(id));
+
+            if (details.IsSuccess)
+            {
+                OpcUaDataSourceDetails source = details.Value;
+                _version = source.Version;
+                _name = source.Name;
+                _endpointUrl = source.EndpointUrl;
+                _securityPolicy = source.SecurityPolicy;
+                _userName = source.UserName;
+                _hasPassword = source.HasPassword;
+            }
+            else
+            {
+                _errors = ResultMessages.Of(details);
+            }
+        }
+
+        _loading = false;
+    }
+
+    // A stored policy that is not in the list, e.g. a full policy URI, stays selectable.
+    private IEnumerable<string> SecurityPolicies() =>
+        KnownSecurityPolicies.Contains(_securityPolicy) ? KnownSecurityPolicies : [_securityPolicy, .. KnownSecurityPolicies];
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _errors = null;
+
+        try
+        {
+            Ardalis.Result.IResult saved = Id is { } id
+                ? await Mediator.SendAsync(
+                    new UpdateOpcUaDataSourceCommand(id, _version, _name, _endpointUrl, _securityPolicy, _userName, _password)
+                )
+                : await Mediator.SendAsync(
+                    new CreateOpcUaDataSourceCommand(_name, _endpointUrl, _securityPolicy, _userName, _password)
+                );
+
+            if (saved.Status == ResultStatus.Ok)
+            {
+                MudDialog.Close(DialogResult.Ok(true));
+                return;
+            }
+
+            _errors = ResultMessages.Of(saved);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

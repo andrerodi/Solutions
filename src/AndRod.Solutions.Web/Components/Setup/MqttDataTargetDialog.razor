@@ -1,0 +1,186 @@
+@using AndRod.Solutions.Application.DataTargets.CreateMqttDataTarget
+@using AndRod.Solutions.Application.DataTargets.GetMqttDataTarget
+@using AndRod.Solutions.Application.DataTargets.UpdateMqttDataTarget
+@using AndRod.Solutions.Domain.DataTargets
+@using AndRod.Solutions.Domain.DataTargets.Mqtt
+@inject ScopedMediator Mediator
+
+@* Creates or edits an MQTT data target, including the levels its topic is composed of. *@
+
+<MudDialog>
+    <DialogContent>
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate Color="Color.Primary" />
+        }
+        else
+        {
+            <ErrorList Messages="_errors" />
+            <MudStack Spacing="3">
+                <MudTextField @bind-Value="_name" Label="Name" Required Immediate />
+                <MudTextField @bind-Value="_brokerUrl" Label="Broker URL" Required Immediate
+                              Placeholder="mqtt://broker:1883" HelperText="mqtt:// or mqtts:// (TLS)" />
+
+                <MudText Typo="Typo.subtitle1" Class="mt-2">Topic</MudText>
+                @for (int i = 0; i < _levels.Count; i++)
+                {
+                    int index = i;
+                    TopicLevelRow level = _levels[index];
+
+                    <MudStack Row AlignItems="AlignItems.Center" Spacing="2">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary" Style="width: 1.5rem">@(index + 1)</MudText>
+                        <MudSelect T="MqttTopicLevelKind" @bind-Value="level.Kind" Label="Level" Dense
+                                   Style="max-width: 14rem">
+                            @foreach (MqttTopicLevelKind kind in KindOrder)
+                            {
+                                <MudSelectItem Value="kind">@KindText(kind)</MudSelectItem>
+                            }
+                        </MudSelect>
+                        @if (level.Kind == MqttTopicLevelKind.Text)
+                        {
+                            <MudTextField @bind-Value="level.Text" Label="Text" Immediate Margin="Margin.Dense" />
+                        }
+                        else
+                        {
+                            <MudSpacer />
+                        }
+                        <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small"
+                                       Disabled="index == 0" OnClick="() => Move(index, -1)" />
+                        <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small"
+                                       Disabled="index == _levels.Count - 1" OnClick="() => Move(index, 1)" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" Color="Color.Error"
+                                       Disabled="_levels.Count == 1" OnClick="() => _levels.RemoveAt(index)" />
+                    </MudStack>
+                }
+                <div>
+                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="AddLevel">
+                        Add level
+                    </MudButton>
+                </div>
+                <MudText Typo="Typo.body2">
+                    Publishes to <code>@Preview()</code>
+                </MudText>
+            </MudStack>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_loading || _saving" OnClick="SaveAsync">
+            @(_saving ? "Saving…" : "Save")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>The data target to edit; <c>null</c> to create one.</summary>
+    [Parameter]
+    public DataTargetId? Id { get; set; }
+
+    private bool _loading = true;
+    private bool _saving;
+    private IReadOnlyList<string>? _errors;
+
+    private long _version;
+    private string _name = "";
+    private string _brokerUrl = "";
+
+    private List<TopicLevelRow> _levels =
+    [
+        new() { Kind = MqttTopicLevelKind.Text, Text = "androd" },
+        new() { Kind = MqttTopicLevelKind.SourceName },
+        new() { Kind = MqttTopicLevelKind.VariableName },
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Id is { } id)
+        {
+            Result<MqttDataTargetDetails> details = await Mediator.QueryAsync(new GetMqttDataTargetQuery(id));
+
+            if (details.IsSuccess)
+            {
+                MqttDataTargetDetails target = details.Value;
+                _version = target.Version;
+                _name = target.Name;
+                _brokerUrl = target.BrokerUrl;
+                _levels = [.. target.TopicLevels.Select(l => new TopicLevelRow { Kind = l.Kind, Text = l.Text ?? "" })];
+            }
+            else
+            {
+                _errors = ResultMessages.Of(details);
+            }
+        }
+
+        _loading = false;
+    }
+
+    /// <summary>The kinds as offered, the readable names first.</summary>
+    private static readonly MqttTopicLevelKind[] KindOrder =
+    [
+        MqttTopicLevelKind.Text,
+        MqttTopicLevelKind.VariableName,
+        MqttTopicLevelKind.SourceName,
+        MqttTopicLevelKind.Path,
+        MqttTopicLevelKind.VariableId,
+        MqttTopicLevelKind.SourceId,
+    ];
+
+    private static string KindText(MqttTopicLevelKind kind) =>
+        kind switch
+        {
+            MqttTopicLevelKind.Text => "Text",
+            MqttTopicLevelKind.VariableName => "Variable name",
+            MqttTopicLevelKind.SourceName => "Data source name",
+            MqttTopicLevelKind.SourceId => "Data source id",
+            MqttTopicLevelKind.VariableId => "Variable id",
+            MqttTopicLevelKind.Path => "Variable path",
+            _ => kind.ToString(),
+        };
+
+    private void AddLevel() => _levels.Add(new TopicLevelRow { Kind = MqttTopicLevelKind.VariableName });
+
+    private void Move(int index, int offset)
+    {
+        (_levels[index], _levels[index + offset]) = (_levels[index + offset], _levels[index]);
+    }
+
+    private IReadOnlyList<MqttTopicLevel> ToLevels() => [.. _levels.Select(l => MqttTopicLevel.Create(l.Kind, l.Text))];
+
+    private string Preview() => string.Join(MqttDataTargetConfiguration.TopicLevelSeparator, ToLevels());
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _errors = null;
+
+        try
+        {
+            Ardalis.Result.IResult saved = Id is { } id
+                ? await Mediator.SendAsync(new UpdateMqttDataTargetCommand(id, _version, _name, _brokerUrl, ToLevels()))
+                : await Mediator.SendAsync(new CreateMqttDataTargetCommand(_name, _brokerUrl, ToLevels()));
+
+            if (saved.Status == ResultStatus.Ok)
+            {
+                MudDialog.Close(DialogResult.Ok(true));
+                return;
+            }
+
+            _errors = ResultMessages.Of(saved);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private sealed class TopicLevelRow
+    {
+        public MqttTopicLevelKind Kind { get; set; }
+        public string Text { get; set; } = "";
+    }
+}

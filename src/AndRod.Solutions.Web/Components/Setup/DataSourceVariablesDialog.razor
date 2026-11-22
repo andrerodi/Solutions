@@ -1,0 +1,202 @@
+@implements IAsyncDisposable
+@using AndRod.Solutions.Application.DataSources
+@using AndRod.Solutions.Application.DataSources.AddDataSourceVariables
+@using AndRod.Solutions.Application.DataSources.GetOpcUaDataSource
+@using AndRod.Solutions.Application.DataSources.GetOpcUaDataSourceConnection
+@using AndRod.Solutions.Application.DataSources.RemoveDataSourceVariable
+@using AndRod.Solutions.Domain.DataSources
+@using AndRod.Solutions.Domain.DataSources.OpcUa
+@inject ScopedMediator Mediator
+@inject DataSourceConnectorProvider ConnectorProvider
+@inject ISnackbar Snackbar
+
+@* Picks the variables of an OPC UA data source by browsing its server. Each change is saved at once. *@
+
+<MudDialog>
+    <DialogContent>
+        <ErrorList Messages="_errors" />
+
+        @if (_addressSpace is not null)
+        {
+            <VariableBrowser AddressSpace="_addressSpace" PickedPaths="_paths" OnPick="AddAsync" />
+        }
+
+        <MudDivider Class="my-4" />
+
+        <MudStack Row AlignItems="AlignItems.Center" Class="mb-2">
+            <MudText Typo="Typo.h6">Variables (@_variables.Count)</MudText>
+            <MudSpacer />
+            <MudTextField @bind-Value="_manualPath" Label="Add by node id" Placeholder="ns=2;s=Machine1.Temperature"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 22rem"
+                          OnKeyDown="AddManualOnEnterAsync" Immediate />
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                       Disabled="string.IsNullOrWhiteSpace(_manualPath) || _busy" OnClick="AddManualAsync">
+                Add
+            </MudButton>
+        </MudStack>
+
+        @if (_variables.Count == 0)
+        {
+            <MudText Color="Color.Secondary">
+                No variables yet. Pick them in the tree above, or enter a node id.
+            </MudText>
+        }
+        else
+        {
+            <MudSimpleTable Dense Hover Elevation="0" Style="max-height: 30vh; overflow: auto">
+                <tbody>
+                    @foreach (DataSourceVariableDetails variable in _variables)
+                    {
+                        <tr>
+                            <td>@variable.Name</td>
+                            <td><code>@variable.Path</code></td>
+                            <td style="width: 1%">
+                                <MudTooltip Text="Remove">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
+                                                   Color="Color.Error" Disabled="_busy"
+                                                   OnClick="() => RemoveAsync(variable)" />
+                                </MudTooltip>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Close">Done</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public DataSourceId Id { get; set; }
+
+    private OpcUaAddressSpace? _addressSpace;
+    private IReadOnlyList<DataSourceVariableDetails> _variables = [];
+    private IReadOnlySet<string> _paths = new HashSet<string>();
+    private IReadOnlyList<string>? _errors;
+    private string _manualPath = "";
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Result<OpcUaDataSourceConfiguration> connection = await Mediator.QueryAsync(
+            new GetOpcUaDataSourceConnectionQuery(Id)
+        );
+
+        if (connection.IsSuccess)
+        {
+            _addressSpace = new OpcUaAddressSpace(
+                ConnectorProvider,
+                connection,
+                connection.Value.EndpointUrl.ToString()
+            );
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        Result<OpcUaDataSourceDetails> details = await Mediator.QueryAsync(new GetOpcUaDataSourceQuery(Id));
+
+        if (!details.IsSuccess)
+        {
+            _errors = ResultMessages.Of(details);
+            return;
+        }
+
+        _variables = details.Value.Variables;
+        _paths = _variables.Select(v => v.Path).ToHashSet(StringComparer.Ordinal);
+    }
+
+    private Task AddAsync(DataSourceNode node) => AddPathAsync(node.Path, node.Name);
+
+    /// <summary>A node id entered by hand: no display name is known, the name is derived from the path.</summary>
+    private Task<bool> AddManualPathAsync(string path) => AddPathAsync(path, name: null);
+
+    private async Task AddManualAsync()
+    {
+        if (await AddManualPathAsync(_manualPath.Trim()))
+        {
+            _manualPath = "";
+        }
+    }
+
+    private async Task AddManualOnEnterAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter" && !string.IsNullOrWhiteSpace(_manualPath) && !_busy)
+        {
+            await AddManualAsync();
+        }
+    }
+
+    private async Task<bool> AddPathAsync(string path, string? name)
+    {
+        string displayed = name ?? path;
+
+        _busy = true;
+        _errors = null;
+
+        try
+        {
+            if (_paths.Contains(path))
+            {
+                Snackbar.Add($"{displayed} is a variable already.", Severity.Info);
+                return true;
+            }
+
+            Result<int> added = await Mediator.SendAsync(new AddDataSourceVariablesCommand(Id, [new(path, name)]));
+
+            if (!added.IsSuccess)
+            {
+                _errors = ResultMessages.Of(added);
+                return false;
+            }
+
+            Snackbar.Add($"Added {displayed}.", Severity.Success);
+            await LoadAsync();
+            return true;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task RemoveAsync(DataSourceVariableDetails variable)
+    {
+        _busy = true;
+        _errors = null;
+
+        try
+        {
+            Result removed = await Mediator.SendAsync(new RemoveDataSourceVariableCommand(Id, variable.Id));
+
+            if (!removed.IsSuccess && removed.Status != ResultStatus.NotFound)
+            {
+                _errors = ResultMessages.Of(removed);
+            }
+
+            await LoadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void Close() => MudDialog.Close(DialogResult.Ok(true));
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_addressSpace is not null)
+        {
+            await _addressSpace.DisposeAsync();
+        }
+    }
+}

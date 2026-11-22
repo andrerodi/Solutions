@@ -75,6 +75,48 @@ public sealed class Route : AggregateRoot<RouteId>
         return route;
     }
 
+    /// <summary>Gives the route a new name. Uniqueness is checked by the application layer.</summary>
+    public void Rename(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        Name = name;
+    }
+
+    /// <summary>Reads from another data source. Whether it exists is checked by the application layer.</summary>
+    public void ChangeSource(DataSourceId sourceId)
+    {
+        if (SourceId == sourceId)
+        {
+            return;
+        }
+
+        DataSourceId previous = SourceId;
+        SourceId = sourceId;
+        RaiseDomainEvent(new RouteSourceChangedDomainEvent(Id, previous, sourceId));
+    }
+
+    /// <summary>
+    /// Sends to exactly <paramref name="targetIds"/>: adds the missing targets and removes the others.
+    /// Targets that stay keep their identity.
+    /// </summary>
+    public void SetTargets(IEnumerable<DataTargetId> targetIds)
+    {
+        ArgumentNullException.ThrowIfNull(targetIds);
+
+        HashSet<DataTargetId> wanted = [.. targetIds];
+
+        foreach (DataTargetId removed in _targets.Select(t => t.TargetId).Where(id => !wanted.Contains(id)).ToList())
+        {
+            RemoveTarget(removed);
+        }
+
+        foreach (DataTargetId targetId in wanted)
+        {
+            AddTarget(targetId);
+        }
+    }
+
     /// <summary>Adds a target. Does nothing if the route already sends to it.</summary>
     public void AddTarget(DataTargetId targetId)
     {
@@ -124,6 +166,13 @@ internal sealed class RouteValidator : AbstractValidator<Route>
         RuleForEach(x => x.Targets).SetValidator(RouteTargetValidator.Instance);
     }
 }
+
+/// <summary>Raised when a <see cref="Route"/> reads from another <see cref="DataSource"/>.</summary>
+internal sealed record RouteSourceChangedDomainEvent(
+    RouteId RouteId,
+    DataSourceId PreviousSourceId,
+    DataSourceId SourceId
+) : DomainEvent;
 
 /// <summary>Raised when a <see cref="Route"/> starts sending to a <see cref="DataTarget"/>.</summary>
 internal sealed record RouteTargetAddedDomainEvent(RouteId RouteId, DataTargetId TargetId)

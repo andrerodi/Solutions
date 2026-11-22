@@ -1,3 +1,4 @@
+using AndRod.Solutions.Base.Domain.Entities;
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataTargets;
 using AndRod.Solutions.Domain.Routes;
@@ -25,6 +26,13 @@ public interface IAppDbContext
     /// Gets the <see cref="DbSet{TEntity}"/> of <see cref="Route"/> entities.
     /// </summary>
     DbSet<Route> Routes { get; }
+
+    /// <summary>
+    /// Declares which <see cref="IAggregateRoot.Version"/> the caller based its changes on, e.g. the version shown
+    /// in an edit form. Saving then fails with <see cref="DbUpdateConcurrencyException"/> if the stored aggregate
+    /// has changed since, even though it was loaded fresh.
+    /// </summary>
+    void ExpectVersion(IAggregateRoot aggregate, long expectedVersion);
 
     /// <summary>
     /// Saves all changes made in this context to the database asynchronously.

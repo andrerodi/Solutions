@@ -39,6 +39,14 @@ public abstract class DataTarget : AggregateRoot<DataTargetId>
     public string Name { get; protected set; } = string.Empty;
 
     public DataTargetConfiguration Configuration { get; protected set; }
+
+    /// <summary>Gives the data target a new name. Uniqueness is checked by the application layer.</summary>
+    public void Rename(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        Name = name;
+    }
 }
 
 internal sealed class DataTargetValidator : AbstractValidator<DataTarget>

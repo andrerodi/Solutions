@@ -88,6 +88,58 @@ public class RouteTests
     }
 
     [Fact]
+    public void SetTargets_AddsMissingRemovesOthersAndKeepsStayingOnes()
+    {
+        DataTargetId targetC = DataTargetId.New();
+        Route route = Route.Create("Line 1", SourceId, [TargetA, TargetB]);
+        RouteTarget staying = route.Targets.Single(t => t.TargetId == TargetB);
+        _ = route.DequeueDomainEvents().ToList();
+
+        route.SetTargets([TargetB, targetC, targetC]);
+
+        Assert.Equal(new HashSet<DataTargetId> { TargetB, targetC }, route.Targets.Select(t => t.TargetId).ToHashSet());
+        Assert.Same(staying, route.Targets.Single(t => t.TargetId == TargetB));
+        IDomainEvent[] events = [.. route.DequeueDomainEvents()];
+        Assert.Contains(events, e => e is RouteTargetRemovedDomainEvent { TargetId: var id } && id == TargetA);
+        Assert.Contains(events, e => e is RouteTargetAddedDomainEvent { TargetId: var id } && id == targetC);
+        Assert.Equal(2, events.Length);
+    }
+
+    [Fact]
+    public void ChangeSource_ToOtherSource_ChangesAndRaisesEvent()
+    {
+        DataSourceId other = DataSourceId.New();
+        Route route = Route.Create("Line 1", SourceId, [TargetA]);
+        _ = route.DequeueDomainEvents().ToList();
+
+        route.ChangeSource(other);
+
+        Assert.Equal(other, route.SourceId);
+        Assert.IsType<RouteSourceChangedDomainEvent>(Assert.Single(route.DequeueDomainEvents()));
+    }
+
+    [Fact]
+    public void ChangeSource_ToSameSource_DoesNothing()
+    {
+        Route route = Route.Create("Line 1", SourceId, [TargetA]);
+        _ = route.DequeueDomainEvents().ToList();
+
+        route.ChangeSource(SourceId);
+
+        Assert.Empty(route.DequeueDomainEvents());
+    }
+
+    [Fact]
+    public void Rename_ChangesName()
+    {
+        Route route = Route.Create("Line 1", SourceId, [TargetA]);
+
+        route.Rename("Line 2");
+
+        Assert.Equal("Line 2", route.Name);
+    }
+
+    [Fact]
     public void RemoveTarget_UnknownTarget_DoesNothing()
     {
         Route route = Route.Create("Line 1", SourceId, [TargetA]);

@@ -19,6 +19,12 @@ public sealed class RabbitMqDataTarget : DataTarget
         (RabbitMqDataTargetConfiguration)base.Configuration;
 
     /// <summary>
+    /// Changes the broker and routing of this data target. The configuration keeps its identity; only its values change.
+    /// </summary>
+    public void Reconfigure(Uri brokerUrl, string exchange, string routingKey) =>
+        Configuration.Update(brokerUrl, exchange, routingKey);
+
+    /// <summary>
     /// Creates a new <see cref="RabbitMqDataTarget"/> with the specified name and configuration.
     /// </summary>
     public static RabbitMqDataTarget Create(

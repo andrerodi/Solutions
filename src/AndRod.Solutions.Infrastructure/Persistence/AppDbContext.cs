@@ -1,4 +1,5 @@
 using AndRod.Solutions.Application.Persistence;
+using AndRod.Solutions.Base.Domain.Entities;
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataTargets;
 using AndRod.Solutions.Domain.Routes;
@@ -28,6 +29,9 @@ public sealed class AppDbContext(
     public DbSet<DataSource> DataSources => Set<DataSource>();
     public DbSet<DataTarget> DataTargets => Set<DataTarget>();
     public DbSet<Route> Routes => Set<Route>();
+
+    public void ExpectVersion(IAggregateRoot aggregate, long expectedVersion) =>
+        ConcurrencyExtensions.ExpectVersion(this, aggregate, expectedVersion);
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {

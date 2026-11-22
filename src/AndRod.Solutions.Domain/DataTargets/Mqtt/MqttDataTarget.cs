@@ -12,6 +12,12 @@ public sealed class MqttDataTarget : DataTarget
     public new MqttDataTargetConfiguration Configuration =>
         (MqttDataTargetConfiguration)base.Configuration;
 
+    /// <summary>
+    /// Changes the broker and topic of this data target. The configuration keeps its identity; only its values change.
+    /// </summary>
+    public void Reconfigure(Uri brokerUrl, IEnumerable<MqttTopicLevel> topicLevels) =>
+        Configuration.Update(brokerUrl, topicLevels);
+
     public static MqttDataTarget Create(string name, MqttDataTargetConfiguration configuration)
     {
         return new MqttDataTarget(name, configuration);

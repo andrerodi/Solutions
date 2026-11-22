@@ -1,0 +1,148 @@
+@using AndRod.Solutions.Application.DataSources.GetDataSources
+@using AndRod.Solutions.Application.DataTargets.GetDataTargets
+@using AndRod.Solutions.Application.Routes.CreateRoute
+@using AndRod.Solutions.Application.Routes.GetRoute
+@using AndRod.Solutions.Application.Routes.UpdateRoute
+@using AndRod.Solutions.Domain.DataSources
+@using AndRod.Solutions.Domain.DataTargets
+@using AndRod.Solutions.Domain.Routes
+@inject ScopedMediator Mediator
+
+@* Creates or edits a route: one data source to one or more data targets. *@
+
+<MudDialog>
+    <DialogContent>
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate Color="Color.Primary" />
+        }
+        else
+        {
+            <ErrorList Messages="_errors" />
+
+            @if (_sources.Count == 0 || _targets.Count == 0)
+            {
+                <MudAlert Severity="Severity.Info" Class="mb-4" Dense>
+                    A route needs a data source and at least one data target. Create them on their tabs first.
+                </MudAlert>
+            }
+
+            <MudStack Spacing="3">
+                <MudTextField @bind-Value="_name" Label="Name" Required Immediate />
+                @* Guids, not the strongly typed ids: MudSelect hashes default(T) while it registers its items, and an
+                   uninitialized Vogen id throws on that. *@
+                <MudSelect T="Guid?" @bind-Value="_sourceId" Label="From data source" Required
+                           ToStringFunc="SourceName">
+                    @foreach (DataSourceSummary source in _sources)
+                    {
+                        <MudSelectItem T="Guid?" Value="source.Id.Value">@source.Name (@source.Endpoint)</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudSelect T="Guid" @bind-SelectedValues="_targetIds" MultiSelection Label="To data targets"
+                           Required ToStringFunc="TargetName">
+                    @foreach (DataTargetSummary target in _targets)
+                    {
+                        <MudSelectItem T="Guid" Value="target.Id.Value">@target.Name (@target.Broker)</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudStack>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_loading || _saving" OnClick="SaveAsync">
+            @(_saving ? "Saving…" : "Save")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>The route to edit; <c>null</c> to create one.</summary>
+    [Parameter]
+    public RouteId? Id { get; set; }
+
+    private bool _loading = true;
+    private bool _saving;
+    private IReadOnlyList<string>? _errors;
+
+    private IReadOnlyList<DataSourceSummary> _sources = [];
+    private IReadOnlyList<DataTargetSummary> _targets = [];
+
+    private long _version;
+    private string _name = "";
+    private Guid? _sourceId;
+    private IReadOnlyCollection<Guid> _targetIds = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _sources = await Mediator.QueryAsync(new GetDataSourcesQuery());
+        _targets = await Mediator.QueryAsync(new GetDataTargetsQuery());
+
+        if (Id is { } id)
+        {
+            Result<RouteDetails> details = await Mediator.QueryAsync(new GetRouteQuery(id));
+
+            if (details.IsSuccess)
+            {
+                RouteDetails route = details.Value;
+                _version = route.Version;
+                _name = route.Name;
+                _sourceId = route.SourceId.Value;
+                _targetIds = [.. route.TargetIds.Select(t => t.Value)];
+            }
+            else
+            {
+                _errors = ResultMessages.Of(details);
+            }
+        }
+        else if (_sources.Count == 1)
+        {
+            _sourceId = _sources[0].Id.Value;
+        }
+
+        _loading = false;
+    }
+
+    private string SourceName(Guid? id) =>
+        id is null ? "" : _sources.FirstOrDefault(s => s.Id.Value == id)?.Name ?? id.ToString()!;
+
+    private string TargetName(Guid id) => _targets.FirstOrDefault(t => t.Id.Value == id)?.Name ?? id.ToString();
+
+    private async Task SaveAsync()
+    {
+        if (_sourceId is not { } sourceGuid)
+        {
+            _errors = ["Choose the data source to read from."];
+            return;
+        }
+
+        _saving = true;
+        _errors = null;
+
+        try
+        {
+            DataSourceId sourceId = DataSourceId.From(sourceGuid);
+            DataTargetId[] targetIds = [.. _targetIds.Select(DataTargetId.From)];
+            Ardalis.Result.IResult saved = Id is { } id
+                ? await Mediator.SendAsync(new UpdateRouteCommand(id, _version, _name, sourceId, targetIds))
+                : await Mediator.SendAsync(new CreateRouteCommand(_name.Trim(), sourceId, targetIds));
+
+            if (saved.Status == ResultStatus.Ok)
+            {
+                MudDialog.Close(DialogResult.Ok(true));
+                return;
+            }
+
+            _errors = ResultMessages.Of(saved);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

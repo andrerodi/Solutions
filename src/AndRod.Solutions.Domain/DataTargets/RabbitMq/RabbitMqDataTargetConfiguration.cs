@@ -59,6 +59,18 @@ public sealed class RabbitMqDataTargetConfiguration : DataTargetConfiguration
         return new RabbitMqDataTargetConfiguration(brokerUrl, exchange, routingKey);
     }
 
+    /// <summary>Changes the values in place, see <see cref="RabbitMqDataTarget.Reconfigure"/>.</summary>
+    internal void Update(Uri brokerUrl, string exchange, string routingKey)
+    {
+        ArgumentNullException.ThrowIfNull(brokerUrl, nameof(brokerUrl));
+        ArgumentNullException.ThrowIfNull(exchange, nameof(exchange));
+        ArgumentNullException.ThrowIfNull(routingKey, nameof(routingKey));
+
+        BrokerUrl = brokerUrl;
+        Exchange = exchange;
+        RoutingKey = routingKey;
+    }
+
     /// <summary>
     /// The AMQP URL of the RabbitMQ broker, including host, port and virtual host.
     /// </summary>

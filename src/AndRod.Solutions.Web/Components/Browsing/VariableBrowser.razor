@@ -1,0 +1,305 @@
+@implements IDisposable
+@using AndRod.Solutions.Application.DataPoints
+@using AndRod.Solutions.Application.DataSources
+@using Ardalis.Result
+
+@* Browses the address space of an OPC UA server, so the user can pick variables, e.g. to add them to a data source. *@
+
+<MudStack Row AlignItems="AlignItems.Center" Class="mb-2">
+    <MudChip T="string" Icon="@Icons.Material.Filled.Lan" Variant="Variant.Outlined">
+        @(AddressSpace.EndpointUrl is { Length: > 0 } url ? url : "no endpoint configured")
+    </MudChip>
+    @if (_snapshot is not null && !_busy)
+    {
+        <MudText Typo="Typo.caption" Color="Color.Secondary">
+            @_snapshot.NodeCount nodes, browsed in @_snapshot.Duration.TotalSeconds.ToString("0.0") s
+        </MudText>
+    }
+    <MudSpacer />
+    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh"
+               Disabled="_busy" OnClick="BrowseAsync">
+        Browse again
+    </MudButton>
+</MudStack>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+}
+
+@if (_busy)
+{
+    <MudProgressLinear Indeterminate Color="Color.Primary" Class="mb-4" />
+    <MudText Color="Color.Secondary">Connecting and browsing the address space…</MudText>
+}
+else if (_snapshot is not null)
+{
+    @if (_snapshot.Result.IsTruncated)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-4">
+            The address space is larger than one browse returns, so some nodes are missing.
+        </MudAlert>
+    }
+
+    <MudGrid>
+        <MudItem xs="12" md="7">
+            <MudPaper Outlined Class="pa-2">
+                <MudTreeView T="DataSourceNode" Items="_roots" ServerData="LoadChildrenAsync" Hover Dense
+                             SelectedValue="_selected" SelectedValueChanged="Select" MaxHeight="60vh">
+                    <ItemTemplate>
+                        @{ bool picked = context.Value is not null && IsPicked(context.Value); }
+                        <MudTreeViewItem Value="@context.Value" Items="@context.Children" Text="@context.Text"
+                                         Icon="@context.Icon" CanExpand="@context.Expandable"
+                                         @bind-Expanded="@context.Expanded"
+                                         EndText="@context.Value?.DataType" EndTextTypo="Typo.caption"
+                                         EndIcon="@(picked ? Icons.Material.Filled.CheckCircle : null)"
+                                         EndIconColor="Color.Success" />
+                    </ItemTemplate>
+                </MudTreeView>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            @if (_selected is null)
+            {
+                <MudText Color="Color.Secondary">
+                    Select a node to see its details and add it.
+                    <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Small"
+                             Style="vertical-align: middle" />
+                    marks nodes that are added already.
+                </MudText>
+            }
+            else
+            {
+                bool picked = IsPicked(_selected);
+
+                <MudCard Outlined>
+                    <MudCardHeader>
+                        <CardHeaderContent>
+                            <MudText Typo="Typo.h6">@_selected.Name</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">@_selected.Kind</MudText>
+                        </CardHeaderContent>
+                        <CardHeaderActions>
+                            @if (picked)
+                            {
+                                <MudChip T="string" Color="Color.Success" Size="Size.Small"
+                                         Icon="@Icons.Material.Filled.CheckCircle">
+                                    Added
+                                </MudChip>
+                            }
+                        </CardHeaderActions>
+                    </MudCardHeader>
+                    <MudCardContent>
+                        <MudSimpleTable Dense Elevation="0">
+                            <tbody>
+                                <tr><th>Path</th><td><code>@_selected.Path</code></td></tr>
+                                <tr><th>Data type</th><td>@(_selected.DataType ?? "–")</td></tr>
+                                <tr><th>Children</th><td>@_selected.Children.Count</td></tr>
+                                <tr><th>Readable</th><td>@(_selected.IsSelectable ? "yes" : "no")</td></tr>
+                            </tbody>
+                        </MudSimpleTable>
+
+                        @if (_read is not null)
+                        {
+                            <MudDivider Class="my-3" />
+                            @if (_read.IsSuccess)
+                            {
+                                @foreach (DataPoint point in _read.Value)
+                                {
+                                    <MudStack Row AlignItems="AlignItems.Center" Class="mb-2">
+                                        <MudChip T="string" Size="Size.Small"
+                                                 Color="DataPointDisplay.QualityColor(point.Quality)">
+                                            @point.Quality
+                                        </MudChip>
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                            @DataPointDisplay.FormatTimestamp(point.SourceTimestamp)
+                                        </MudText>
+                                    </MudStack>
+                                    <pre class="node-value">@DataPointDisplay.Format(point.Value)</pre>
+                                }
+                            }
+                            else
+                            {
+                                <MudAlert Severity="Severity.Error" Dense>@DataPointDisplay.Describe(_read)</MudAlert>
+                            }
+                        }
+                    </MudCardContent>
+                    <MudCardActions>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                                   StartIcon="@(picked ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.Add)"
+                                   Disabled="!_selected.IsSelectable || picked || _picking"
+                                   OnClick="PickAsync">
+                            @(picked ? "Added" : "Add")
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Class="ml-2"
+                                   StartIcon="@Icons.Material.Filled.Download"
+                                   Disabled="!_selected.IsSelectable || _reading" OnClick="ReadAsync">
+                            @(_reading ? "Reading…" : "Read value")
+                        </MudButton>
+                    </MudCardActions>
+                </MudCard>
+            }
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    /// <summary>The server to browse. Owned by the caller, which may keep it to make reopening instant.</summary>
+    [Parameter, EditorRequired]
+    public OpcUaAddressSpace AddressSpace { get; set; } = default!;
+
+    /// <summary>The paths picked already; these are marked and cannot be picked again.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlySet<string> PickedPaths { get; set; } = new HashSet<string>();
+
+    /// <summary>Called when the user picks the selected node.</summary>
+    [Parameter]
+    public EventCallback<DataSourceNode> OnPick { get; set; }
+
+    private readonly CancellationTokenSource _disposed = new();
+
+    private bool _busy;
+    private string? _error;
+    private AddressSpaceSnapshot? _snapshot;
+    private List<TreeItemData<DataSourceNode>> _roots = [];
+
+    private DataSourceNode? _selected;
+    private bool _picking;
+    private bool _reading;
+    private Result<IReadOnlyList<DataPoint>>? _read;
+
+    protected override void OnInitialized()
+    {
+        // The last browse of this circuit, so reopening the browser is instant.
+        if (AddressSpace.Last is { } last)
+        {
+            Show(last);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Not in OnInitialized: that also runs during prerendering, which would connect to the server twice.
+        if (firstRender && _snapshot is null)
+        {
+            await BrowseAsync();
+        }
+    }
+
+    private async Task BrowseAsync()
+    {
+        _busy = true;
+        _error = null;
+        StateHasChanged();
+
+        try
+        {
+            Result<AddressSpaceSnapshot> browsed = await AddressSpace.BrowseAsync(_disposed.Token);
+
+            if (browsed.IsSuccess)
+            {
+                Show(browsed.Value);
+                _selected = null;
+                _read = null;
+            }
+            else
+            {
+                _error = DataPointDisplay.Describe(browsed);
+            }
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            // The browser was closed.
+        }
+        finally
+        {
+            _busy = false;
+            // Needed when called from OnAfterRenderAsync, which (unlike an event handler) does not re-render
+            // when it completes: without it the progress bar never goes away.
+            StateHasChanged();
+        }
+    }
+
+    private void Show(AddressSpaceSnapshot snapshot)
+    {
+        _snapshot = snapshot;
+        _roots = [.. snapshot.Result.Nodes.Select(ToItem)];
+    }
+
+    // Children are wrapped only when their parent is expanded, so large address spaces render quickly.
+    private Task<IReadOnlyCollection<TreeItemData<DataSourceNode>>> LoadChildrenAsync(DataSourceNode? parent)
+    {
+        IReadOnlyCollection<TreeItemData<DataSourceNode>> items = parent is null
+            ? _roots
+            : [.. parent.Children.Select(ToItem)];
+
+        return Task.FromResult(items);
+    }
+
+    private void Select(DataSourceNode? node)
+    {
+        _selected = node;
+        _read = null;
+    }
+
+    private bool IsPicked(DataSourceNode node) => PickedPaths.Contains(node.Path);
+
+    private async Task PickAsync()
+    {
+        if (_selected is null || IsPicked(_selected))
+        {
+            return;
+        }
+
+        _picking = true;
+
+        try
+        {
+            await OnPick.InvokeAsync(_selected);
+        }
+        finally
+        {
+            _picking = false;
+        }
+    }
+
+    private async Task ReadAsync()
+    {
+        if (_selected is null)
+        {
+            return;
+        }
+
+        _reading = true;
+
+        try
+        {
+            _read = await AddressSpace.ReadAsync(_selected, _disposed.Token);
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            // The browser was closed.
+        }
+        finally
+        {
+            _reading = false;
+        }
+    }
+
+    private static TreeItemData<DataSourceNode> ToItem(DataSourceNode node) =>
+        new()
+        {
+            Value = node,
+            Text = node.Name,
+            Icon = node.Kind == DataSourceNodeKind.Object
+                ? Icons.Material.Outlined.Folder
+                : Icons.Material.Outlined.DataObject,
+            Expandable = node.Children.Count > 0,
+        };
+
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+}
