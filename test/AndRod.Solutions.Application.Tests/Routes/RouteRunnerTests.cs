@@ -1,0 +1,301 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
+using System.Threading.Channels;
+using AndRod.Solutions.Application.DataPoints;
+using AndRod.Solutions.Application.DataSources;
+using AndRod.Solutions.Application.DataTargets;
+using AndRod.Solutions.Application.Routes.Running;
+using AndRod.Solutions.Domain.DataSources;
+using AndRod.Solutions.Domain.DataSources.OpcUa;
+using AndRod.Solutions.Domain.DataTargets;
+using AndRod.Solutions.Domain.DataTargets.Mqtt;
+using AndRod.Solutions.Domain.Routes;
+using Ardalis.Result;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+
+namespace AndRod.Solutions.Application.Tests.Routes;
+
+public sealed class RouteRunnerTests : IAsyncDisposable
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
+
+    private readonly OpcUaDataSource _source = OpcUaDataSource.Create("Line 1");
+    private readonly MqttDataTarget _targetA = Target("Broker A");
+    private readonly MqttDataTarget _targetB = Target("Broker B");
+    private readonly FakeConnectorFactory _connectors = new();
+    private readonly FakePublisherFactory _publishers = new();
+    private readonly RouteRunner _runner;
+
+    public RouteRunnerTests()
+    {
+        _runner = new RouteRunner(
+            Substitute.For<IServiceScopeFactory>(),
+            new DataSourceConnectorProvider([_connectors]),
+            new DataTargetPublisherProvider([_publishers]),
+            Options.Create(
+                new RouteRunnerOptions
+                {
+                    RetryDelay = TimeSpan.FromMilliseconds(10),
+                    MaxRetryDelay = TimeSpan.FromMilliseconds(50),
+                }
+            ),
+            NullLogger<RouteRunner>.Instance
+        );
+    }
+
+    [Fact]
+    public async Task Apply_PublishesEveryValueOfTheSourceToEveryTarget()
+    {
+        await _runner.ApplyAsync([Definition(_targetA, _targetB)]);
+        FakeConnector connector = await _connectors.NextAsync();
+
+        DataPoint first = Point(1.0);
+        DataPoint second = Point(2.0);
+        connector.Push(first);
+        connector.Push(second);
+
+        await WaitUntil(() => _publishers.For(_targetA).Published.Count == 2 && _publishers.For(_targetB).Published.Count == 2);
+        Assert.Equal([first, second], _publishers.For(_targetA).Published);
+        Assert.Equal([first, second], _publishers.For(_targetB).Published);
+    }
+
+    [Fact]
+    public async Task Apply_RetriesATargetThatCannotConnectAndPublishesTheBufferedValues()
+    {
+        _publishers.ConnectResults.Enqueue(Result.Unavailable("down"));
+        _publishers.ConnectResults.Enqueue(Result.Unavailable("still down"));
+
+        await _runner.ApplyAsync([Definition(_targetA)]);
+        FakeConnector connector = await _connectors.NextAsync();
+        DataPoint point = Point(1.0);
+        connector.Push(point);
+
+        await WaitUntil(() => _publishers.For(_targetA).Published.Count == 1);
+        Assert.Equal(3, _publishers.For(_targetA).ConnectCalls);
+    }
+
+    [Fact]
+    public async Task Apply_ReconnectsToTheSourceWhenItsStreamEnds()
+    {
+        await _runner.ApplyAsync([Definition(_targetA)]);
+        FakeConnector first = await _connectors.NextAsync();
+        first.EndStream();
+
+        FakeConnector second = await _connectors.NextAsync();
+        DataPoint point = Point(1.0);
+        second.Push(point);
+
+        await WaitUntil(() => _publishers.For(_targetA).Published.Count == 1);
+        await WaitUntil(() => first.Disposed);
+    }
+
+    [Fact]
+    public async Task Apply_WithoutPublisherForATarget_StillPublishesToTheOthers()
+    {
+        _publishers.Unsupported.Add(_targetB.Id);
+
+        await _runner.ApplyAsync([Definition(_targetA, _targetB)]);
+        FakeConnector connector = await _connectors.NextAsync();
+        connector.Push(Point(1.0));
+
+        await WaitUntil(() => _publishers.For(_targetA).Published.Count == 1);
+    }
+
+    [Fact]
+    public async Task Apply_WithoutTheRoute_StopsItAndClosesItsConnections()
+    {
+        await _runner.ApplyAsync([Definition(_targetA)]);
+        FakeConnector connector = await _connectors.NextAsync();
+        await WaitUntil(() => _publishers.Created.Count == 1);
+
+        await _runner.ApplyAsync([]);
+
+        Assert.True(connector.Disposed);
+        Assert.True(_publishers.For(_targetA).Disposed);
+        Assert.Empty(_runner.Running);
+    }
+
+    [Fact]
+    public async Task Apply_WithAChangedRoute_RestartsIt()
+    {
+        RouteDefinition definition = Definition(_targetA);
+        await _runner.ApplyAsync([definition]);
+        FakeConnector first = await _connectors.NextAsync();
+
+        definition.Route.AddTarget(_targetB.Id);
+        await _runner.ApplyAsync([definition with { Targets = [_targetA, _targetB] }]);
+
+        Assert.True(first.Disposed);
+        FakeConnector second = await _connectors.NextAsync();
+        second.Push(Point(1.0));
+        await WaitUntil(() => _publishers.For(_targetB).Published.Count == 1);
+    }
+
+    [Fact]
+    public async Task Apply_WithAnUnchangedRoute_KeepsItRunning()
+    {
+        RouteDefinition definition = Definition(_targetA);
+        await _runner.ApplyAsync([definition]);
+        FakeConnector connector = await _connectors.NextAsync();
+
+        await _runner.ApplyAsync([definition with { }]);
+
+        Assert.False(connector.Disposed);
+        Assert.Single(_runner.Running);
+    }
+
+    public async ValueTask DisposeAsync() => await _runner.ApplyAsync([]);
+
+    private RouteDefinition Definition(params DataTarget[] targets) =>
+        new(Route.Create("Route 1", _source.Id, targets.Select(t => t.Id)), _source, targets);
+
+    private DataPoint Point(double value) =>
+        new(_source.Id, _source.Name, DataSourceVariableId.New(), "Temperature", "ns=2;s=Temperature", value, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, DataQuality.Good);
+
+    private static MqttDataTarget Target(string name) =>
+        MqttDataTarget.Create(name, MqttDataTargetConfiguration.Create(new Uri("mqtt://localhost"), [MqttTopicLevel.Literal("plant")]));
+
+    private static async Task WaitUntil(Func<bool> condition)
+    {
+        using CancellationTokenSource timeout = new(Timeout);
+
+        while (!condition())
+        {
+            await Task.Delay(5, timeout.Token);
+        }
+    }
+
+    private sealed class FakeConnectorFactory : IDataSourceConnectorFactory
+    {
+        private readonly Channel<FakeConnector> _created = Channel.CreateUnbounded<FakeConnector>();
+
+        public bool CanCreate(DataSource source) => true;
+
+        public IDataSourceConnector Create(DataSource source)
+        {
+            FakeConnector connector = new(source.Id);
+            _created.Writer.TryWrite(connector);
+            return connector;
+        }
+
+        /// <summary>The next connector the runner created, in order.</summary>
+        public async Task<FakeConnector> NextAsync()
+        {
+            using CancellationTokenSource timeout = new(Timeout);
+            return await _created.Reader.ReadAsync(timeout.Token);
+        }
+    }
+
+    private sealed class FakeConnector(DataSourceId sourceId) : IDataSourceConnector
+    {
+        private readonly Channel<DataPoint> _points = Channel.CreateUnbounded<DataPoint>();
+
+        public DataSourceId SourceId => sourceId;
+        public bool IsConnected { get; private set; }
+        public bool Disposed { get; private set; }
+
+        public void Push(DataPoint point) => _points.Writer.TryWrite(point);
+
+        public void EndStream() => _points.Writer.TryComplete();
+
+        public Task<Result> ConnectAsync(CancellationToken cancellationToken = default)
+        {
+            IsConnected = true;
+            return Task.FromResult(Result.Success());
+        }
+
+        public Task<Result<IReadOnlyList<DataPoint>>> ReadAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public async IAsyncEnumerable<DataPoint> SubscribeAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await foreach (DataPoint point in _points.Reader.ReadAllAsync(cancellationToken))
+            {
+                yield return point;
+            }
+        }
+
+        public Task<Result<DataSourceBrowseResult>> BrowseAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task DisconnectAsync(CancellationToken cancellationToken = default)
+        {
+            IsConnected = false;
+            return Task.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            IsConnected = false;
+            Disposed = true;
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class FakePublisherFactory : IDataTargetPublisherFactory
+    {
+        /// <summary>Results of the next connect attempts, of any publisher; success once empty.</summary>
+        public ConcurrentQueue<Result> ConnectResults { get; } = new();
+
+        public HashSet<DataTargetId> Unsupported { get; } = [];
+
+        public ConcurrentQueue<FakePublisher> Created { get; } = new();
+
+        public bool CanCreate(DataTarget target) => !Unsupported.Contains(target.Id);
+
+        public IDataTargetPublisher Create(DataTarget target)
+        {
+            FakePublisher publisher = new(target.Id, this);
+            Created.Enqueue(publisher);
+            return publisher;
+        }
+
+        /// <summary>The latest publisher created for <paramref name="target"/>.</summary>
+        public FakePublisher For(DataTarget target) => Created.Last(p => p.TargetId == target.Id);
+    }
+
+    private sealed class FakePublisher(DataTargetId targetId, FakePublisherFactory factory) : IDataTargetPublisher
+    {
+        private int _connectCalls;
+
+        public DataTargetId TargetId => targetId;
+        public bool IsConnected { get; private set; }
+        public bool Disposed { get; private set; }
+        public int ConnectCalls => Volatile.Read(ref _connectCalls);
+        public ConcurrentQueue<DataPoint> Published { get; } = new();
+
+        public Task<Result> ConnectAsync(CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _connectCalls);
+            Result result = factory.ConnectResults.TryDequeue(out Result? next) ? next : Result.Success();
+            IsConnected = result.IsSuccess;
+            return Task.FromResult(result);
+        }
+
+        public Task<Result> PublishAsync(IReadOnlyCollection<DataPoint> dataPoints, CancellationToken cancellationToken = default)
+        {
+            foreach (DataPoint point in dataPoints)
+            {
+                Published.Enqueue(point);
+            }
+
+            return Task.FromResult(Result.Success());
+        }
+
+        public Task DisconnectAsync(CancellationToken cancellationToken = default)
+        {
+            IsConnected = false;
+            return Task.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            IsConnected = false;
+            Disposed = true;
+            return ValueTask.CompletedTask;
+        }
+    }
+}

@@ -1,4 +1,5 @@
 using AndRod.Solutions.Application.DependencyInjection;
+using AndRod.Solutions.Application.Routes.Running;
 using AndRod.Solutions.Base.DependencyInjection;
 using AndRod.Solutions.Domain.DependencyInjection;
 using AndRod.Solutions.Infrastructure.DependencyInjection;
@@ -25,7 +26,8 @@ builder
     .AddApplicationServices()
     .AddInfrastructure(o => o.UseSqlite(connectionString), keyOptions)
     .AddOpcUaInfrastructure(o => builder.Configuration.GetSection("OpcUa").Bind(o))
-    .AddMqttInfrastructure();
+    .AddMqttInfrastructure()
+    .AddRouteRunner(o => builder.Configuration.GetSection(RouteRunnerOptions.SECTION_NAME).Bind(o));
 
 builder.Services.AddSingleton<ScopedMediator>();
 

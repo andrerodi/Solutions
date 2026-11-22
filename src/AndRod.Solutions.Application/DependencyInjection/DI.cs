@@ -1,6 +1,7 @@
 using AndRod.Solutions.Application.Behaviors;
 using AndRod.Solutions.Application.DataSources;
 using AndRod.Solutions.Application.DataTargets;
+using AndRod.Solutions.Application.Routes.Running;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -31,6 +32,33 @@ public static class DI
             options.ServiceLifetime = ServiceLifetime.Scoped;
             options.PipelineBehaviors = [typeof(ValidationBehavior<,>)];
         });
+
+        return services;
+    }
+
+    /// <summary>
+    /// Runs all configured routes in the background (see <see cref="RouteRunner"/>). Requires
+    /// <see cref="AddApplicationServices"/>, a registered <see cref="Persistence.IAppDbContext"/> and a host
+    /// that starts hosted services.
+    /// </summary>
+    public static IServiceCollection AddRouteRunner(
+        this IServiceCollection services,
+        Action<RouteRunnerOptions>? configure = null
+    )
+    {
+        services
+            .AddOptions<RouteRunnerOptions>()
+            .Configure(o => configure?.Invoke(o))
+            .Validate(o => o.ReloadInterval > TimeSpan.Zero, "RouteRunner:ReloadInterval must be positive.")
+            .Validate(
+                o => o.RetryDelay > TimeSpan.Zero && o.MaxRetryDelay >= o.RetryDelay,
+                "RouteRunner:RetryDelay must be positive and not exceed RouteRunner:MaxRetryDelay."
+            )
+            .Validate(o => o.BufferCapacity > 0, "RouteRunner:BufferCapacity must be positive.")
+            .Validate(o => o.MaxBatchSize > 0, "RouteRunner:MaxBatchSize must be positive.")
+            .ValidateOnStart();
+
+        services.AddHostedService<RouteRunner>();
 
         return services;
     }
