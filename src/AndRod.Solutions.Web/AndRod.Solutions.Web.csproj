@@ -6,6 +6,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
     <UserSecretsId>5124ab42-21b4-4fc0-a5ad-0496450e1bd6</UserSecretsId>
+    <!-- Workstation GC: a long-running edge gateway, not a high-throughput web server.
+         Server GC keeps a large heap per core and collects rarely, which inflates RSS. -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>
