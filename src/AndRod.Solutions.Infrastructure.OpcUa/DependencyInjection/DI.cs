@@ -9,7 +9,10 @@ public static class DI
 {
     internal const string APPLICATION_NAME = "AndRod.Solutions";
 
-    /// <summary>Adds reading from OPC UA data sources. Requires logging to be registered (<c>AddLogging</c>).</summary>
+    /// <summary>
+    /// Adds reading from OPC UA data sources. Requires logging to be registered (<c>AddLogging</c>). Metrics are
+    /// recorded under the meter <c>AndRod.Solutions.OpcUa</c>.
+    /// </summary>
     /// <param name="configureClient">
     /// Overrides the OPC UA application settings, e.g. <see cref="OpcUaClientOptions.PkiRoot"/> or
     /// <see cref="OpcUaClientOptions.AutoAcceptUntrustedCertificates"/>.
@@ -31,6 +34,9 @@ public static class DI
                 configureClient?.Invoke(options);
             });
 
+        // Registers IMeterFactory unless the host already did; does nothing the second time.
+        services.AddMetrics();
+        services.TryAddSingleton<OpcUaMetrics>();
         services.TryAddSingleton(TimeProvider.System);
         // Singleton: one client for all connectors, so data sources of the same server share one session.
         services.TryAddSingleton<OpcUaClient>();

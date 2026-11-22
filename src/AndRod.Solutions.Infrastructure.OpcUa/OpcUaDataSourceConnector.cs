@@ -53,8 +53,12 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
 
     private readonly OpcUaClient _client;
     private readonly OpcUaDataSource _source;
+    private readonly OpcUaMetrics _metrics;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<OpcUaDataSourceConnector> _logger;
+
+    /// <summary>The source id as the metrics tag it is, formatted once instead of per data point.</summary>
+    private readonly string _sourceIdTag;
 
     /// <summary>Serializes connect and disconnect.</summary>
     private readonly SemaphoreSlim _connectionGate = new(1, 1);
@@ -72,19 +76,23 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
     public OpcUaDataSourceConnector(
         OpcUaClient client,
         OpcUaDataSource source,
+        OpcUaMetrics metrics,
         TimeProvider timeProvider,
         ILogger<OpcUaDataSourceConnector> logger
     )
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(metrics);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(logger);
 
         _client = client;
         _source = source;
+        _metrics = metrics;
         _timeProvider = timeProvider;
         _logger = logger;
+        _sourceIdTag = source.Id.Value.ToString();
     }
 
     public DataSourceId SourceId => _source.Id;
@@ -165,6 +173,8 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
             ),
         ];
 
+        long started = _timeProvider.GetTimestamp();
+
         try
         {
             // In chunks: two nodes per variable can exceed the server's MaxNodesPerRead.
@@ -223,12 +233,16 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
                         receivedAt,
                         session.MessageContext
                     );
+                _metrics.RecordReceived(_sourceIdTag, dataPoints[i].Quality, OpcUaMetrics.MODE_READ);
             }
+
+            _metrics.RecordRead(_sourceIdTag, _timeProvider.GetElapsedTime(started), error: null);
 
             return Result.Success<IReadOnlyList<DataPoint>>(dataPoints);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
+            _metrics.RecordRead(_sourceIdTag, _timeProvider.GetElapsedTime(started), ex);
             _logger.LogWarning(
                 ex,
                 "Could not read data source {SourceName} from OPC UA server {EndpointUrl}.",
@@ -305,7 +319,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
                 );
             }
 
-            subscription = ActiveSubscription.Start(session, _source, _timeProvider, _logger);
+            subscription = ActiveSubscription.Start(session, _source, _metrics, _timeProvider, _logger);
             _subscription = subscription;
         }
 
@@ -511,6 +525,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
             ActiveSubscription next = ActiveSubscription.Start(
                 session,
                 _source,
+                _metrics,
                 _timeProvider,
                 _logger
             );
@@ -653,13 +668,11 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
     /// </summary>
     private sealed class ActiveSubscription : ISubscriptionNotificationHandler
     {
-        private readonly Channel<DataPoint> _channel = Channel.CreateBounded<DataPoint>(
-            new BoundedChannelOptions(SUBSCRIPTION_BUFFER_CAPACITY)
-            {
-                FullMode = BoundedChannelFullMode.DropOldest,
-                SingleReader = true,
-            }
-        );
+        private readonly Channel<DataPoint> _channel;
+        private readonly OpcUaMetrics _metrics;
+
+        /// <summary>The source id as the metrics tag it is, formatted once instead of per data point.</summary>
+        private readonly string _sourceIdTag;
 
         private readonly TaskCompletionSource _deleted = new(
             TaskCreationOptions.RunContinuationsAsynchronously
@@ -690,6 +703,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
         private ActiveSubscription(
             OpcUaSession session,
             OpcUaDataSource source,
+            OpcUaMetrics metrics,
             TimeProvider timeProvider,
             ILogger logger,
             SubscriptionOptionsMonitor options
@@ -698,6 +712,17 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
             Session = session;
             _sourceId = source.Id;
             _source = source;
+            _sourceIdTag = source.Id.Value.ToString();
+            _metrics = metrics;
+            _channel = Channel.CreateBounded<DataPoint>(
+                new BoundedChannelOptions(SUBSCRIPTION_BUFFER_CAPACITY)
+                {
+                    FullMode = BoundedChannelFullMode.DropOldest,
+                    SingleReader = true,
+                },
+                // Otherwise silent: the reader would only see a gap in the values.
+                _ => _metrics.RecordDropped(_sourceIdTag)
+            );
             _variables = [.. source.OpcUaVariableEndpoints];
             _timeProvider = timeProvider;
             _logger = logger;
@@ -718,6 +743,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
         public static ActiveSubscription Start(
             OpcUaSession opcUaSession,
             OpcUaDataSource source,
+            OpcUaMetrics metrics,
             TimeProvider timeProvider,
             ILogger logger
         )
@@ -731,7 +757,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
                     PublishingInterval = PublishingInterval,
                 }
             );
-            ActiveSubscription active = new(opcUaSession, source, timeProvider, logger, options);
+            ActiveSubscription active = new(opcUaSession, source, metrics, timeProvider, logger, options);
 
             // The subscription is created on the server in the background, also again after a reconnect.
             ISubscription subscription = session.AddSubscription(active, options);
@@ -872,14 +898,25 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
 
                 if (!subscription.TryAddMonitoredItem(itemName, itemOptions, out _))
                 {
+                    _metrics.RecordMonitoredItemRejected(_sourceIdTag);
                     _logger.LogWarning("Could not monitor {Path} of data source {SourceId}.", path, _sourceId);
                 }
             }
         }
 
+        /// <summary>Hands <paramref name="dataPoint"/> to the reader, dropping the oldest buffered one if full.</summary>
+        private void Write(DataPoint dataPoint)
+        {
+            // False only once the channel is completed, i.e. the subscription stopped or moves to a new session.
+            if (_channel.Writer.TryWrite(dataPoint))
+            {
+                _metrics.RecordReceived(_sourceIdTag, dataPoint.Quality, OpcUaMetrics.MODE_SUBSCRIBE);
+            }
+        }
+
         private void WriteBad(OpcUaDataSourceVariable variable, StatusCode statusCode)
         {
-            _channel.Writer.TryWrite(
+            Write(
                 OpcUaDataPointMapper.ToDataPoint(
                     _source,
                     variable,
@@ -983,7 +1020,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
                     continue;
                 }
 
-                _channel.Writer.TryWrite(
+                Write(
                     OpcUaDataPointMapper.ToDataPoint(
                         _source,
                         variable,
@@ -997,7 +1034,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
 
             foreach (OpcUaObjectValue changed in changedObjects ?? [])
             {
-                _channel.Writer.TryWrite(
+                Write(
                     changed.ToDataPoint(_source, receivedAt, Session.Session.MessageContext)
                 );
             }
@@ -1066,6 +1103,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
                     }
 
                     _reportedItemErrors[item.Name] = code;
+                    _metrics.RecordMonitoredItemRejected(_sourceIdTag);
 
                     if (variable is null)
                     {
@@ -1080,7 +1118,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
                             error
                         );
                         objectValue.SetValue(member.MemberIndex, DataValue.FromStatusCode(error.StatusCode));
-                        _channel.Writer.TryWrite(
+                        Write(
                             objectValue.ToDataPoint(_source, receivedAt, Session.Session.MessageContext)
                         );
 
@@ -1094,7 +1132,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
                         error
                     );
 
-                    _channel.Writer.TryWrite(
+                    Write(
                         OpcUaDataPointMapper.ToDataPoint(
                             _source,
                             variable,

@@ -28,6 +28,8 @@ internal sealed class OpcUaSession
     internal static readonly TimeSpan ModelCheckTimeout = TimeSpan.FromSeconds(30);
 
     private readonly Action<OpcUaSession> _onOutdated;
+    private readonly string _endpointUrl;
+    private readonly OpcUaMetrics _metrics;
     private readonly ILogger _logger;
     private readonly IModelChangeTracker? _modelChange;
     private readonly CancellationTokenSource _outdated = new();
@@ -47,20 +49,27 @@ internal sealed class OpcUaSession
     /// session can be acquired by then.
     /// </param>
     /// <param name="snapshot">The server's model as loaded at connect, or <c>null</c> if it could not be read.</param>
+    /// <param name="endpointUrl">The server's endpoint, to tag the metrics of this session with.</param>
     public OpcUaSession(
         ManagedSession session,
         ServerModelSnapshot? snapshot,
         Action<OpcUaSession> onOutdated,
+        string endpointUrl,
+        OpcUaMetrics metrics,
         ILogger logger
     )
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(onOutdated);
+        ArgumentNullException.ThrowIfNull(endpointUrl);
+        ArgumentNullException.ThrowIfNull(metrics);
         ArgumentNullException.ThrowIfNull(logger);
 
         Session = session;
         _snapshot = snapshot;
         _onOutdated = onOutdated;
+        _endpointUrl = endpointUrl;
+        _metrics = metrics;
         _logger = logger;
         // Captured once: the token stays usable after the session was closed.
         Outdated = _outdated.Token;
@@ -146,6 +155,7 @@ internal sealed class OpcUaSession
             return;
         }
 
+        _metrics.RecordSessionOutdated(_endpointUrl);
         _logger.LogInformation(
             "OPC UA session to {EndpointUrl} is outdated ({Reason}); its data sources move to a new session.",
             Session.ConfiguredEndpoint?.EndpointUrl,
@@ -192,6 +202,7 @@ internal sealed class OpcUaSession
             return;
         }
 
+        _metrics.RecordServerSessionChange(_endpointUrl);
         _ = CheckModelAfterSessionChangeAsync(e.Generation);
     }
 

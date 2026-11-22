@@ -10,6 +10,7 @@ namespace AndRod.Solutions.Infrastructure.OpcUa;
 /// </summary>
 internal sealed class OpcUaDataSourceConnectorFactory(
     OpcUaClient client,
+    OpcUaMetrics metrics,
     TimeProvider timeProvider,
     ILoggerFactory loggerFactory
 ) : IDataSourceConnectorFactory
@@ -29,6 +30,7 @@ internal sealed class OpcUaDataSourceConnectorFactory(
         return new OpcUaDataSourceConnector(
             client,
             opcUaSource,
+            metrics,
             timeProvider,
             loggerFactory.CreateLogger<OpcUaDataSourceConnector>()
         );

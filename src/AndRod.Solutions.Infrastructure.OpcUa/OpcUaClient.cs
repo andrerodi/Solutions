@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Infrastructure.OpcUa.Sessions;
@@ -23,15 +24,18 @@ internal sealed class OpcUaClient : IAsyncDisposable
     private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(5);
 
     private readonly IManagedSessionFactory _sessionFactory;
+    private readonly OpcUaMetrics _metrics;
     private readonly ILogger<OpcUaClient> _logger;
     private readonly SharedSessionPool<OpcUaSessionKey, OpcUaSession> _sessions;
 
-    public OpcUaClient(IManagedSessionFactory sessionFactory, ILogger<OpcUaClient> logger)
+    public OpcUaClient(IManagedSessionFactory sessionFactory, OpcUaMetrics metrics, ILogger<OpcUaClient> logger)
     {
         ArgumentNullException.ThrowIfNull(sessionFactory);
+        ArgumentNullException.ThrowIfNull(metrics);
         ArgumentNullException.ThrowIfNull(logger);
 
         _sessionFactory = sessionFactory;
+        _metrics = metrics;
         _logger = logger;
         _sessions = new SharedSessionPool<OpcUaSessionKey, OpcUaSession>(
             CloseSessionAsync,
@@ -39,6 +43,7 @@ internal sealed class OpcUaClient : IAsyncDisposable
             // Normally retired when it becomes outdated; this catches a session whose retire was missed.
             isOutdated: session => session.IsOutdated
         );
+        _metrics.ObserveSessions(() => _sessions.Count);
     }
 
     /// <summary>
@@ -76,6 +81,28 @@ internal sealed class OpcUaClient : IAsyncDisposable
     }
 
     private async Task<OpcUaSession> ConnectAsync(
+        OpcUaSessionKey key,
+        string password,
+        CancellationToken cancellationToken
+    )
+    {
+        long started = Stopwatch.GetTimestamp();
+
+        try
+        {
+            OpcUaSession session = await ConnectCoreAsync(key, password, cancellationToken);
+            _metrics.RecordConnect(key.EndpointUrl, Stopwatch.GetElapsedTime(started), error: null);
+
+            return session;
+        }
+        catch (Exception ex)
+        {
+            _metrics.RecordConnect(key.EndpointUrl, Stopwatch.GetElapsedTime(started), ex);
+            throw;
+        }
+    }
+
+    private async Task<OpcUaSession> ConnectCoreAsync(
         OpcUaSessionKey key,
         string password,
         CancellationToken cancellationToken
@@ -145,6 +172,8 @@ internal sealed class OpcUaClient : IAsyncDisposable
             session,
             snapshot,
             outdated => _sessions.Retire(key, outdated),
+            key.EndpointUrl,
+            _metrics,
             _logger
         );
     }

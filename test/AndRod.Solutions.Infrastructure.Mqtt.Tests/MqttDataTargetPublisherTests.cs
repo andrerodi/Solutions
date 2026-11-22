@@ -1,9 +1,11 @@
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Text.Json;
 using AndRod.Solutions.Application.DataPoints;
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataTargets.Mqtt;
 using Ardalis.Result;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using MQTTnet;
 
@@ -110,9 +112,13 @@ public class MqttDataTargetPublisherTests
     [Fact]
     public async Task PublishAsync_WhenNotConnected_ReturnsUnavailable()
     {
+        await using ServiceProvider services = new ServiceCollection().AddMetrics().BuildServiceProvider();
+        IMeterFactory meterFactory = services.GetRequiredService<IMeterFactory>();
         await using var publisher = new MqttDataTargetPublisher(
             Target("mqtt://broker.local"),
             new MqttClientFactory().CreateMqttClient(),
+            new MqttMetrics(meterFactory),
+            TimeProvider.System,
             NullLogger<MqttDataTargetPublisher>.Instance
         );
 

@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using AndRod.Solutions.Application.DataPoints;
 using AndRod.Solutions.Application.DataSources;
 using AndRod.Solutions.Base.Domain.ValueObjects;
@@ -33,6 +34,9 @@ internal sealed class TestClient : IAsyncDisposable
     }
 
     public CapturingLoggerProvider Logs { get; } = new("client");
+
+    /// <summary>The factory the OPC UA metrics are created with, to collect them with a <c>MetricCollector</c>.</summary>
+    public IMeterFactory MeterFactory => _services.GetRequiredService<IMeterFactory>();
 
     /// <summary>The client all connectors share their sessions through.</summary>
     public OpcUaClient OpcUaClient => _services.GetRequiredService<OpcUaClient>();

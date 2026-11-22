@@ -8,10 +8,12 @@ using AndRod.Solutions.Infrastructure.OpcUa.DependencyInjection;
 using AndRod.Solutions.Infrastructure.Persistence;
 using AndRod.Solutions.Web.Components;
 using AndRod.Solutions.Web.Setup;
+using AndRod.Solutions.Web.Telemetry;
 using Microsoft.EntityFrameworkCore;
 using MudBlazor.Services;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+builder.AddTelemetry();
 
 string connectionString =
     builder.Configuration.GetConnectionString("App")

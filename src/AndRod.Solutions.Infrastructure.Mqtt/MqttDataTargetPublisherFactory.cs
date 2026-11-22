@@ -6,8 +6,11 @@ using MQTTnet;
 
 namespace AndRod.Solutions.Infrastructure.Mqtt;
 
-internal sealed class MqttDataTargetPublisherFactory(ILoggerFactory loggerFactory)
-    : IDataTargetPublisherFactory
+internal sealed class MqttDataTargetPublisherFactory(
+    MqttMetrics metrics,
+    TimeProvider timeProvider,
+    ILoggerFactory loggerFactory
+) : IDataTargetPublisherFactory
 {
     private readonly MqttClientFactory _clientFactory = new();
 
@@ -26,6 +29,8 @@ internal sealed class MqttDataTargetPublisherFactory(ILoggerFactory loggerFactor
         return new MqttDataTargetPublisher(
             mqttTarget,
             _clientFactory.CreateMqttClient(),
+            metrics,
+            timeProvider,
             loggerFactory.CreateLogger<MqttDataTargetPublisher>()
         );
     }

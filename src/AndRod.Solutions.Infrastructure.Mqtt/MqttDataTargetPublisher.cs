@@ -35,8 +35,13 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
 
     private readonly MqttDataTarget _target;
     private readonly IMqttClient _client;
+    private readonly MqttMetrics _metrics;
+    private readonly TimeProvider _timeProvider;
     private readonly ILogger<MqttDataTargetPublisher> _logger;
     private readonly string _clientId;
+
+    /// <summary>The target id as the metrics tag it is, formatted once instead of per data point.</summary>
+    private readonly string _targetIdTag;
     private readonly SemaphoreSlim _connectGate = new(1, 1);
 
     /// <summary>
@@ -51,17 +56,25 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
     public MqttDataTargetPublisher(
         MqttDataTarget target,
         IMqttClient client,
+        MqttMetrics metrics,
+        TimeProvider timeProvider,
         ILogger<MqttDataTargetPublisher> logger
     )
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(metrics);
+        ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(logger);
 
         _target = target;
         _client = client;
+        _metrics = metrics;
+        _timeProvider = timeProvider;
         _logger = logger;
         _clientId = NewClientId(target.Id);
+        _targetIdTag = target.Id.Value.ToString();
+        _metrics.Track(this, _targetIdTag);
     }
 
     public DataTargetId TargetId => _target.Id;
@@ -139,7 +152,10 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
         Interlocked.Exchange(ref _nextReconnectAt, Environment.TickCount64 + (long)ReconnectDelay.TotalMilliseconds);
         _logger.LogInformation("Reconnecting to MQTT broker {BrokerUrl}.", _target.Configuration.BrokerUrl);
 
-        return (await ConnectCoreAsync(cancellationToken)).IsSuccess;
+        bool connected = (await ConnectCoreAsync(cancellationToken)).IsSuccess;
+        _metrics.RecordReconnect(_targetIdTag, connected ? null : MqttMetrics.ERROR_NOT_CONNECTED);
+
+        return connected;
     }
 
     public async Task<Result> PublishAsync(
@@ -151,8 +167,12 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
 
         if (!await EnsureConnectedAsync(cancellationToken))
         {
+            _metrics.RecordFailed(_targetIdTag, dataPoints.Count, MqttMetrics.ERROR_NOT_CONNECTED);
+
             return Result.Unavailable("Not connected to the MQTT broker.");
         }
+
+        int published = 0;
 
         foreach (DataPoint dataPoint in dataPoints)
         {
@@ -164,17 +184,31 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
                 topic = RenderTopic(_target.Configuration.TopicLevels, dataPoint);
                 MqttApplicationMessage message = BuildMessage(topic, dataPoint);
 
+                long started = _timeProvider.GetTimestamp();
                 MqttClientPublishResult publishResult = await _client.PublishAsync(message, cancellationToken);
 
                 if (!publishResult.IsSuccess)
                 {
+                    // This one and all after it, which are not attempted.
+                    _metrics.RecordFailed(_targetIdTag, dataPoints.Count - published, publishResult.ReasonCode.ToString());
+
                     return Result.Unavailable(
                         $"MQTT broker rejected the message for '{dataPoint.Path}': {publishResult.ReasonCode} {publishResult.ReasonString}"
                     );
                 }
+
+                DateTimeOffset acknowledgedAt = _timeProvider.GetUtcNow();
+                _metrics.RecordPublished(
+                    _targetIdTag,
+                    _timeProvider.GetElapsedTime(started),
+                    acknowledgedAt - dataPoint.ReceivedTimestamp,
+                    acknowledgedAt - dataPoint.SourceTimestamp
+                );
+                published++;
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
+                _metrics.RecordFailed(_targetIdTag, dataPoints.Count - published, ex.GetType().FullName ?? ex.GetType().Name);
                 _logger.LogWarning(ex, "Could not publish {Path} to MQTT topic {Topic}.", dataPoint.Path, topic);
 
                 return Result.Unavailable($"Could not publish '{dataPoint.Path}' to MQTT: {ex.Message}");
@@ -199,6 +233,8 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
 
     public async ValueTask DisposeAsync()
     {
+        _metrics.Untrack(this);
+
         try
         {
             await DisconnectAsync();
