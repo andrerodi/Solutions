@@ -7,7 +7,6 @@ using AndRod.Solutions.Application.DataSources.RemoveDataSourceVariable;
 using AndRod.Solutions.Application.DataSources.UpdateOpcUaDataSource;
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
-using AndRod.Solutions.Domain.DataTargets;
 using AndRod.Solutions.Domain.DataTargets.Mqtt;
 using AndRod.Solutions.Domain.Routes;
 using AndRod.Solutions.Infrastructure.Persistence;
@@ -106,7 +105,15 @@ public sealed class DataSourceSetupTests : IAsyncDisposable
         OpcUaDataSourceDetails details = await DetailsAsync(id);
 
         Result updated = await _host.SendAsync(
-            new UpdateOpcUaDataSourceCommand(id, details.Version, "Line 2", "opc.tcp://plc2:4840", "None", "operator", "")
+            new UpdateOpcUaDataSourceCommand(
+                id,
+                details.Version,
+                "Line 2",
+                "opc.tcp://plc2:4840",
+                "None",
+                "operator",
+                ""
+            )
         );
 
         Assert.True(updated.IsSuccess, string.Join("; ", updated.Errors));
@@ -124,7 +131,15 @@ public sealed class DataSourceSetupTests : IAsyncDisposable
         OpcUaDataSourceDetails details = await DetailsAsync(id);
 
         await _host.SendAsync(
-            new UpdateOpcUaDataSourceCommand(id, details.Version, "Line 1", "opc.tcp://plc:4840", "None", "admin", "n3w")
+            new UpdateOpcUaDataSourceCommand(
+                id,
+                details.Version,
+                "Line 1",
+                "opc.tcp://plc:4840",
+                "None",
+                "admin",
+                "n3w"
+            )
         );
 
         OpcUaDataSource stored = await LoadAsync(id);
@@ -139,7 +154,15 @@ public sealed class DataSourceSetupTests : IAsyncDisposable
         OpcUaDataSourceDetails details = await DetailsAsync(id);
 
         Result updated = await _host.SendAsync(
-            new UpdateOpcUaDataSourceCommand(id, details.Version, "Line 1", "opc.tcp://plc:4840", "None", "operator", null)
+            new UpdateOpcUaDataSourceCommand(
+                id,
+                details.Version,
+                "Line 1",
+                "opc.tcp://plc:4840",
+                "None",
+                "operator",
+                null
+            )
         );
 
         Assert.Equal(ResultStatus.Invalid, updated.Status);
@@ -170,7 +193,15 @@ public sealed class DataSourceSetupTests : IAsyncDisposable
         OpcUaDataSourceDetails details = await DetailsAsync(id);
 
         Result updated = await _host.SendAsync(
-            new UpdateOpcUaDataSourceCommand(id, details.Version, "Line 1", "opc.tcp://plc:4840", "None", "operator", null)
+            new UpdateOpcUaDataSourceCommand(
+                id,
+                details.Version,
+                "Line 1",
+                "opc.tcp://plc:4840",
+                "None",
+                "operator",
+                null
+            )
         );
 
         Assert.Equal(ResultStatus.Conflict, updated.Status);
@@ -183,7 +214,15 @@ public sealed class DataSourceSetupTests : IAsyncDisposable
         OpcUaDataSourceDetails details = await DetailsAsync(id);
 
         Result updated = await _host.SendAsync(
-            new UpdateOpcUaDataSourceCommand(id, details.Version, "Line 1", "opc.tcp://plc:4841", "None", "operator", null)
+            new UpdateOpcUaDataSourceCommand(
+                id,
+                details.Version,
+                "Line 1",
+                "opc.tcp://plc:4841",
+                "None",
+                "operator",
+                null
+            )
         );
 
         Assert.True(updated.IsSuccess, string.Join("; ", updated.Errors));

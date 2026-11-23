@@ -1,5 +1,4 @@
 using AndRod.Solutions.Domain.DataSources.OpcUa;
-using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Domain.Tests.TestData;
 
 namespace AndRod.Solutions.Domain.Tests.VariableEndpoints.OpcUa;
@@ -29,9 +28,7 @@ public class OpcUaEndpointSourceTests
     [Fact]
     public void Create_NullName_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() =>
-            OpcUaDataSource.Create(null!, Builders.OpcUaConfiguration())
-        );
+        Assert.Throws<ArgumentNullException>(() => OpcUaDataSource.Create(null!, Builders.OpcUaConfiguration()));
     }
 
     [Fact]
@@ -44,9 +41,7 @@ public class OpcUaEndpointSourceTests
     public void AddVariableEndpoint_AddsToBothCollections()
     {
         OpcUaDataSource source = Builders.OpcUaSource();
-        OpcUaDataSourceVariable endpoint = OpcUaDataSourceVariable.Create(
-            Builders.VALID_OPC_UA_PATH
-        );
+        OpcUaDataSourceVariable endpoint = OpcUaDataSourceVariable.Create(Builders.VALID_OPC_UA_PATH);
 
         source.AddVariableEndpoint(endpoint);
 
@@ -58,9 +53,7 @@ public class OpcUaEndpointSourceTests
     public void AddVariableEndpoint_SameInstanceTwice_IsAddedOnce()
     {
         OpcUaDataSource source = Builders.OpcUaSource();
-        OpcUaDataSourceVariable endpoint = OpcUaDataSourceVariable.Create(
-            Builders.VALID_OPC_UA_PATH
-        );
+        OpcUaDataSourceVariable endpoint = OpcUaDataSourceVariable.Create(Builders.VALID_OPC_UA_PATH);
 
         source.AddVariableEndpoint(endpoint);
         source.AddVariableEndpoint(endpoint);
@@ -96,8 +89,6 @@ public class OpcUaEndpointSourceTests
     [Fact]
     public void AddVariableEndpoint_Null_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() =>
-            Builders.OpcUaSource().AddVariableEndpoint(null!)
-        );
+        Assert.Throws<ArgumentNullException>(() => Builders.OpcUaSource().AddVariableEndpoint(null!));
     }
 }

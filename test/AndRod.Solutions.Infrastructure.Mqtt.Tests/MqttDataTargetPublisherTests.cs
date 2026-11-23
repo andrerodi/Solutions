@@ -10,7 +10,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging.Abstractions;
 using MQTTnet;
-using MQTTnet.Protocol;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 
@@ -49,7 +48,10 @@ public class MqttDataTargetPublisherTests
     [Fact]
     public void BuildClientOptions_UsesTheGivenClientId()
     {
-        Assert.Equal("client-1", MqttDataTargetPublisher.BuildClientOptions(Target("mqtt://broker.local"), "client-1").ClientId);
+        Assert.Equal(
+            "client-1",
+            MqttDataTargetPublisher.BuildClientOptions(Target("mqtt://broker.local"), "client-1").ClientId
+        );
     }
 
     [Fact]
@@ -85,7 +87,10 @@ public class MqttDataTargetPublisherTests
     {
         MqttApplicationMessage message = MqttDataTargetPublisher.BuildMessage(
             "plant/line1",
-            DataPoint with { Value = value }
+            DataPoint with
+            {
+                Value = value,
+            }
         );
 
         using JsonDocument payload = JsonDocument.Parse(message.ConvertPayloadToString());
@@ -97,7 +102,10 @@ public class MqttDataTargetPublisherTests
     {
         string topic = MqttDataTargetPublisher.RenderTopic(
             [MqttTopicLevel.Literal("plant"), MqttTopicLevel.SourceId, MqttTopicLevel.VariableId, MqttTopicLevel.Path],
-            DataPoint with { Path = "Line1/Temp" }
+            DataPoint with
+            {
+                Path = "Line1/Temp",
+            }
         );
 
         Assert.Equal($"plant/{DataPoint.SourceId.Value}/{DataPoint.VariableId.Value}/Line1%2FTemp", topic);
@@ -264,12 +272,15 @@ public class MqttDataTargetPublisherTests
         DataQuality minimumQuality = DataQuality.Good,
         IEnumerable<MqttTopicLevel>? rejectedTopicLevels = null
     ) =>
-        MqttDataTarget.Create("Broker", MqttDataTargetConfiguration.Create(
-            new Uri(brokerUrl),
-            [MqttTopicLevel.Literal("plant"), MqttTopicLevel.Literal("line1")],
-            minimumQuality,
-            rejectedTopicLevels
-        ));
+        MqttDataTarget.Create(
+            "Broker",
+            MqttDataTargetConfiguration.Create(
+                new Uri(brokerUrl),
+                [MqttTopicLevel.Literal("plant"), MqttTopicLevel.Literal("line1")],
+                minimumQuality,
+                rejectedTopicLevels
+            )
+        );
 }
 
 public class MqttTopicEscapingTests

@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using AndRod.Solutions.Base.Domain.ValueObjects;
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Infrastructure.Persistence;
@@ -73,12 +72,7 @@ public sealed class SecretPersistenceTests : IDisposable
 
         Assert.NotEmpty(stored);
         Assert.DoesNotContain(PASSWORD, stored);
-        Assert.Equal(
-            PASSWORD,
-            SqliteDb
-                .DataProtection.CreateProtector(SecretValueConverter.PURPOSE)
-                .Unprotect(stored)
-        );
+        Assert.Equal(PASSWORD, SqliteDb.DataProtection.CreateProtector(SecretValueConverter.PURPOSE).Unprotect(stored));
     }
 
     [Fact]
@@ -142,9 +136,6 @@ public sealed class SecretPersistenceTests : IDisposable
             .ToList();
 
         Assert.NotEmpty(secretProperties);
-        Assert.All(
-            secretProperties,
-            p => Assert.IsType<SecretValueConverter>(p.GetValueConverter())
-        );
+        Assert.All(secretProperties, p => Assert.IsType<SecretValueConverter>(p.GetValueConverter()));
     }
 }

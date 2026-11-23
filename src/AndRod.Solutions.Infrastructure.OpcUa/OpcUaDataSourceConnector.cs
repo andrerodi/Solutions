@@ -1,9 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
-using System.Threading.Channels;
 using AndRod.Solutions.Application.DataPoints;
 using AndRod.Solutions.Application.DataSources;
-using AndRod.Solutions.Domain.DataPoints;
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Infrastructure.OpcUa.Sessions;
@@ -12,11 +10,6 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Opc.Ua;
 using Opc.Ua.Client;
-using Opc.Ua.Client.Subscriptions;
-using Opc.Ua.Client.Subscriptions.MonitoredItems;
-using MonitoredItemOptions = Opc.Ua.Client.Subscriptions.MonitoredItems.MonitoredItemOptions;
-using SubscriptionOptions = Opc.Ua.Client.Subscriptions.SubscriptionOptions;
-using SubscriptionState = Opc.Ua.Client.Subscriptions.SubscriptionState;
 
 namespace AndRod.Solutions.Infrastructure.OpcUa;
 

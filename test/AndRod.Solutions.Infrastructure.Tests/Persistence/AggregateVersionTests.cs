@@ -3,7 +3,6 @@ using AndRod.Solutions.Base.Domain.ValueObjects;
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Infrastructure.Persistence;
-using AndRod.Solutions.Infrastructure.Persistence.Concurrency;
 using Microsoft.EntityFrameworkCore;
 
 namespace AndRod.Solutions.Infrastructure.Tests.Persistence;
@@ -97,9 +96,7 @@ public sealed class AggregateVersionTests : IDisposable
     [Fact]
     public async Task AddingChild_IncrementsVersion()
     {
-        await ChangeAndSaveAsync(
-            (_, s) => s.AddVariableEndpoint(OpcUaDataSourceVariable.Create(PATH_2))
-        );
+        await ChangeAndSaveAsync((_, s) => s.AddVariableEndpoint(OpcUaDataSourceVariable.Create(PATH_2)));
 
         Assert.Equal(1, StoredVersion());
     }
@@ -108,8 +105,7 @@ public sealed class AggregateVersionTests : IDisposable
     public async Task ModifyingChild_IncrementsVersion()
     {
         await ChangeAndSaveAsync(
-            (db, s) =>
-                db.Entry(s.VariableEndpoints.Single()).Property(x => x.Path).CurrentValue = PATH_2
+            (db, s) => db.Entry(s.VariableEndpoints.Single()).Property(x => x.Path).CurrentValue = PATH_2
         );
 
         Assert.Equal(1, StoredVersion());
@@ -151,12 +147,8 @@ public sealed class AggregateVersionTests : IDisposable
     [Fact]
     public async Task ConsecutiveSaves_IncrementByOne()
     {
-        await ChangeAndSaveAsync(
-            (_, s) => s.AddVariableEndpoint(OpcUaDataSourceVariable.Create(PATH_2))
-        );
-        await ChangeAndSaveAsync(
-            (_, s) => s.AddVariableEndpoint(OpcUaDataSourceVariable.Create(PATH_3))
-        );
+        await ChangeAndSaveAsync((_, s) => s.AddVariableEndpoint(OpcUaDataSourceVariable.Create(PATH_2)));
+        await ChangeAndSaveAsync((_, s) => s.AddVariableEndpoint(OpcUaDataSourceVariable.Create(PATH_3)));
 
         Assert.Equal(2, StoredVersion());
     }
@@ -195,9 +187,7 @@ public sealed class AggregateVersionTests : IDisposable
         await using AppDbContext stale = _db.CreateContext();
         OpcUaDataSource staleSource = Load(stale, _id);
 
-        await ChangeAndSaveAsync(
-            (_, s) => s.AddVariableEndpoint(OpcUaDataSourceVariable.Create(PATH_2))
-        );
+        await ChangeAndSaveAsync((_, s) => s.AddVariableEndpoint(OpcUaDataSourceVariable.Create(PATH_2)));
 
         stale.Remove(staleSource);
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => stale.SaveChangesAsync(Ct));
@@ -206,9 +196,7 @@ public sealed class AggregateVersionTests : IDisposable
     [Fact]
     public async Task ExpectVersion_StaleClientVersion_Conflicts()
     {
-        await ChangeAndSaveAsync(
-            (_, s) => s.AddVariableEndpoint(OpcUaDataSourceVariable.Create(PATH_2))
-        ); // now at 1
+        await ChangeAndSaveAsync((_, s) => s.AddVariableEndpoint(OpcUaDataSourceVariable.Create(PATH_2))); // now at 1
 
         await using AppDbContext db = _db.CreateContext();
         OpcUaDataSource source = Load(db, _id); // fresh load, but the client edited version 0

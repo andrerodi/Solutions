@@ -1,7 +1,6 @@
 using AndRod.Solutions.Application.DataSources.CreateOpcUaDataSource;
 using AndRod.Solutions.Application.Persistence;
 using AndRod.Solutions.Base.Domain.ValueObjects;
-using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
 using Ardalis.Result;
 using Ardalis.Result.FluentValidation;
@@ -12,15 +11,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AndRod.Solutions.Application.DataSources.UpdateOpcUaDataSource;
 
-internal sealed class UpdateOpcUaDataSourceCommandHandler(
-    IAppDbContext db,
-    IValidator<OpcUaDataSource> validator
-) : ICommandHandler<UpdateOpcUaDataSourceCommand, Result>
+internal sealed class UpdateOpcUaDataSourceCommandHandler(IAppDbContext db, IValidator<OpcUaDataSource> validator)
+    : ICommandHandler<UpdateOpcUaDataSourceCommand, Result>
 {
-    public async ValueTask<Result> Handle(
-        UpdateOpcUaDataSourceCommand command,
-        CancellationToken cancellationToken
-    )
+    public async ValueTask<Result> Handle(UpdateOpcUaDataSourceCommand command, CancellationToken cancellationToken)
     {
         OpcUaDataSource? source = await db
             .DataSources.OfType<OpcUaDataSource>()

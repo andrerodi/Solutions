@@ -1,6 +1,5 @@
 using AndRod.Solutions.Application.DataPoints;
 using AndRod.Solutions.Domain.DataPoints;
-using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
 using Opc.Ua;
 
@@ -26,7 +25,10 @@ public class OpcUaObjectValueTests
     public void ToDataPoint_NestedMembers_BuildsNestedStructure()
     {
         DateTime at = new(2026, 11, 19, 11, 0, 0, DateTimeKind.Utc);
-        OpcUaObjectValue value = new(Boiler, [Member("Pressure"), Member("Motor", "Running"), Member("Motor", "Speed")]);
+        OpcUaObjectValue value = new(
+            Boiler,
+            [Member("Pressure"), Member("Motor", "Running"), Member("Motor", "Speed")]
+        );
         value.SetValue(0, Good(100065.0, at));
         value.SetValue(1, Good(true, at));
         value.SetValue(2, Good(1200, at));

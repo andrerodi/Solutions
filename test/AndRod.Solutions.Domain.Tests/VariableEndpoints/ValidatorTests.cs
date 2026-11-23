@@ -1,7 +1,6 @@
-using AndRod.Solutions.Base.Domain.ValueObjects;
 using AndRod.Solutions.Base.Domain.Entities;
+using AndRod.Solutions.Base.Domain.ValueObjects;
 using AndRod.Solutions.Domain.DataSources;
-using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Domain.Tests.TestData;
 using FluentValidation;
@@ -16,11 +15,7 @@ public class VariableEndpointValidatorTests
     [InlineData(Builders.VALID_OPC_UA_PATH)]
     public void ValidPath_IsValid(string path)
     {
-        Assert.True(
-            DataSourceVariableValidator
-                .Instance.Validate(OpcUaDataSourceVariable.Create(path))
-                .IsValid
-        );
+        Assert.True(DataSourceVariableValidator.Instance.Validate(OpcUaDataSourceVariable.Create(path)).IsValid);
     }
 
     [Theory]
@@ -28,9 +23,7 @@ public class VariableEndpointValidatorTests
     [InlineData("ab", "Path must be at least 3 characters long.")]
     public void InvalidPath_ReportsError(string path, string expectedMessage)
     {
-        ValidationResult result = DataSourceVariableValidator.Instance.Validate(
-            OpcUaDataSourceVariable.Create(path)
-        );
+        ValidationResult result = DataSourceVariableValidator.Instance.Validate(OpcUaDataSourceVariable.Create(path));
 
         Assert.Contains(result.Errors, e => e.ErrorMessage == expectedMessage);
     }
@@ -42,18 +35,13 @@ public class VariableEndpointValidatorTests
             OpcUaDataSourceVariable.Create(new string('a', 201))
         );
 
-        Assert.Contains(
-            result.Errors,
-            e => e.ErrorMessage == "Path must not exceed 200 characters."
-        );
+        Assert.Contains(result.Errors, e => e.ErrorMessage == "Path must not exceed 200 characters.");
     }
 }
 
 public class OpcUaVariableEndpointValidatorTests
 {
-    private readonly OpcUaDataSourceVariableValidator _validator = new(
-        DataSourceVariableValidator.Instance
-    );
+    private readonly OpcUaDataSourceVariableValidator _validator = new(DataSourceVariableValidator.Instance);
 
     [Theory]
     [InlineData(Builders.VALID_OPC_UA_PATH)]
@@ -115,18 +103,9 @@ public class EndpointSourceValidatorTests
     [Theory]
     [InlineData("", "Name is required.")]
     [InlineData("ab", "Name must be at least 3 characters long.")]
-    [InlineData(
-        "Line#1",
-        "Name can only contain alphanumeric characters, spaces, hyphens, and underscores."
-    )]
-    [InlineData(
-        "Line  1",
-        "Name must not contain more than one consecutive space, hyphen, or underscore."
-    )]
-    [InlineData(
-        "Line-_1",
-        "Name must not contain more than one consecutive space, hyphen, or underscore."
-    )]
+    [InlineData("Line#1", "Name can only contain alphanumeric characters, spaces, hyphens, and underscores.")]
+    [InlineData("Line  1", "Name must not contain more than one consecutive space, hyphen, or underscore.")]
+    [InlineData("Line-_1", "Name must not contain more than one consecutive space, hyphen, or underscore.")]
     [InlineData(" Line1", "Name must not start or end with a space, hyphen, or underscore.")]
     [InlineData("Line1_", "Name must not start or end with a space, hyphen, or underscore.")]
     public void InvalidName_ReportsError(string name, string expectedMessage)
@@ -141,10 +120,7 @@ public class EndpointSourceValidatorTests
     {
         ValidationResult result = _validator.Validate(Builders.OpcUaSource(new string('a', 101)));
 
-        Assert.Contains(
-            result.Errors,
-            e => e.ErrorMessage == "Name must not exceed 100 characters."
-        );
+        Assert.Contains(result.Errors, e => e.ErrorMessage == "Name must not exceed 100 characters.");
     }
 
     [Fact]
@@ -155,10 +131,7 @@ public class EndpointSourceValidatorTests
 
         ValidationResult result = _validator.Validate(source);
 
-        Assert.Contains(
-            result.Errors,
-            e => e.ErrorMessage == "Path must be at least 3 characters long."
-        );
+        Assert.Contains(result.Errors, e => e.ErrorMessage == "Path must be at least 3 characters long.");
     }
 
     [Fact]
@@ -167,9 +140,7 @@ public class EndpointSourceValidatorTests
         InlineValidator<IAggregateRoot> aggregateRootValidator = new();
         aggregateRootValidator.RuleFor(x => x).Must(_ => false).WithMessage("root failed");
 
-        ValidationResult result = new DataSourceValidator(aggregateRootValidator).Validate(
-            Builders.OpcUaSource()
-        );
+        ValidationResult result = new DataSourceValidator(aggregateRootValidator).Validate(Builders.OpcUaSource());
 
         Assert.Contains(result.Errors, e => e.ErrorMessage == "root failed");
     }
@@ -198,10 +169,7 @@ public class OpcUaDataSourceConfigurationValidatorTests
     {
         ValidationResult result = _validator.Validate(Builders.OpcUaConfiguration("relative/path"));
 
-        Assert.Contains(
-            result.Errors,
-            e => e.ErrorMessage == "Endpoint URL must be an absolute URI."
-        );
+        Assert.Contains(result.Errors, e => e.ErrorMessage == "Endpoint URL must be an absolute URI.");
     }
 
     [Fact]
@@ -245,9 +213,6 @@ public class OpcUaEndpointSourceValidatorTests
         ValidationResult result = _validator.Validate(source);
 
         Assert.Single(result.Errors, e => e.ErrorMessage == "Path must be at least 3 characters long.");
-        Assert.Single(
-            result.Errors,
-            e => e.ErrorMessage == "The path must be a valid OPC UA variable endpoint path."
-        );
+        Assert.Single(result.Errors, e => e.ErrorMessage == "The path must be a valid OPC UA variable endpoint path.");
     }
 }
