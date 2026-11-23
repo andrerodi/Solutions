@@ -34,7 +34,7 @@ internal sealed class UpdateMqttDataTargetCommandHandler(IAppDbContext db, IVali
         DataTargetRules.TryParseBrokerUrl(command.BrokerUrl, CreateMqttDataTargetCommandHandler.Schemes, out Uri brokerUrl);
         db.ExpectVersion(target, command.Version);
         target.Rename(name);
-        target.Reconfigure(brokerUrl, command.TopicLevels);
+        target.Reconfigure(brokerUrl, command.TopicLevels, command.MinimumQuality, command.RejectedTopicLevels);
 
         ValidationResult validation = await validator.ValidateAsync(target, cancellationToken);
 

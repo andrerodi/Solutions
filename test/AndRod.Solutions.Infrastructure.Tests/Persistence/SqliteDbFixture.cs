@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 namespace AndRod.Solutions.Infrastructure.Tests.Persistence;
 
 /// <summary>
-/// One in-memory SQLite database per test class instance. Each <see cref="CreateContext"/> call
+/// One in-memory SQLite database per test class instance, created by the migrations as in production. Each <see cref="CreateContext"/> call
 /// returns a fresh DbContext (empty change tracker), so reads really rehydrate from the database.
 /// </summary>
 public sealed class SqliteDb : IDisposable
@@ -28,7 +28,7 @@ public sealed class SqliteDb : IDisposable
         _options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options;
 
         using AppDbContext db = CreateContext();
-        db.Database.EnsureCreated();
+        db.Database.Migrate();
     }
 
     /// <param name="dataProtection">Key ring to use; defaults to <see cref="DataProtection"/>.</param>

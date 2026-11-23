@@ -1,8 +1,9 @@
-using AndRod.Solutions.Application.DataPoints;
-using AndRod.Solutions.Domain.DataSources;
-using AndRod.Solutions.Domain.DataSources.OpcUa;
 using System.Text.Json;
 using System.Xml;
+using AndRod.Solutions.Application.DataPoints;
+using AndRod.Solutions.Domain.DataPoints;
+using AndRod.Solutions.Domain.DataSources;
+using AndRod.Solutions.Domain.DataSources.OpcUa;
 using Opc.Ua;
 using Opc.Ua.Encoders;
 

@@ -26,7 +26,9 @@ internal sealed class GetMqttDataTargetQueryHandler(IAppDbContext db)
                 target.Version,
                 target.Name,
                 target.Configuration.BrokerUrl.ToString(),
-                [.. target.Configuration.TopicLevels]
+                [.. target.Configuration.TopicLevels],
+                target.Configuration.MinimumQuality,
+                [.. target.Configuration.RejectedTopicLevels]
             );
     }
 }

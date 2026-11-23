@@ -1,6 +1,7 @@
 using AndRod.Solutions.Application.DataPoints;
 using AndRod.Solutions.Domain.DataSources;
 using Ardalis.Result;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace AndRod.Solutions.Application.DataSources;
 
@@ -43,6 +44,17 @@ public interface IDataSourceConnector : IAsyncDisposable
     /// The tree, or <see cref="ResultStatus.Unavailable"/> if not connected or the source cannot be browsed.
     /// </returns>
     Task<Result<DataSourceBrowseResult>> BrowseAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Checks whether the source is available and working, by asking it over the open connection rather than
+    /// trusting <see cref="IsConnected"/>, which may lag behind a connection that was just lost.
+    /// </summary>
+    /// <returns>
+    /// <see cref="HealthStatus.Healthy"/> if the source answers and works normally, <see cref="HealthStatus.Degraded"/>
+    /// if it answers but reports a problem (e.g. it is shutting down), and <see cref="HealthStatus.Unhealthy"/> if
+    /// not connected or the source does not answer. Never throws for an unavailable source.
+    /// </returns>
+    Task<HealthCheckResult> CheckHealthAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Closes the connection. Does nothing if not connected.</summary>
     Task DisconnectAsync(CancellationToken cancellationToken = default);

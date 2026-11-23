@@ -1,5 +1,6 @@
 using System.Text.Json;
 using AndRod.Solutions.Application.DataPoints;
+using AndRod.Solutions.Domain.DataPoints;
 using Ardalis.Result;
 using MudBlazor;
 

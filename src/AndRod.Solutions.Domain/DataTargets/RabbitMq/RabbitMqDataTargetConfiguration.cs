@@ -1,3 +1,4 @@
+using AndRod.Solutions.Domain.DataPoints;
 using FluentValidation;
 
 namespace AndRod.Solutions.Domain.DataTargets.RabbitMq;
@@ -33,7 +34,7 @@ public sealed class RabbitMqDataTargetConfiguration : DataTargetConfiguration
 #pragma warning restore CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
 
     private RabbitMqDataTargetConfiguration(Uri brokerUrl, string exchange, string routingKey)
-        : base(DataTargetConfigurationId.New())
+        : base(DataTargetConfigurationId.New(), DataQuality.Good)
     {
         ArgumentNullException.ThrowIfNull(brokerUrl, nameof(brokerUrl));
         ArgumentNullException.ThrowIfNull(exchange, nameof(exchange));

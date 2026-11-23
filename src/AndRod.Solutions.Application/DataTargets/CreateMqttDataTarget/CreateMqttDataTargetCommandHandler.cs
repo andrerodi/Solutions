@@ -34,7 +34,12 @@ internal sealed class CreateMqttDataTargetCommandHandler(IAppDbContext db, IVali
         DataTargetRules.TryParseBrokerUrl(command.BrokerUrl, Schemes, out Uri brokerUrl);
         MqttDataTarget target = MqttDataTarget.Create(
             name,
-            MqttDataTargetConfiguration.Create(brokerUrl, command.TopicLevels)
+            MqttDataTargetConfiguration.Create(
+                brokerUrl,
+                command.TopicLevels,
+                command.MinimumQuality,
+                command.RejectedTopicLevels
+            )
         );
 
         ValidationResult validation = await validator.ValidateAsync(target, cancellationToken);

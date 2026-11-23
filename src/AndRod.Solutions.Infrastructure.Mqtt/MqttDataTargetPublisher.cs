@@ -5,9 +5,12 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using AndRod.Solutions.Application.DataPoints;
 using AndRod.Solutions.Application.DataTargets;
+using AndRod.Solutions.Base.Telemetry;
+using AndRod.Solutions.Domain.DataPoints;
 using AndRod.Solutions.Domain.DataTargets;
 using AndRod.Solutions.Domain.DataTargets.Mqtt;
 using Ardalis.Result;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using MQTTnet;
 using MQTTnet.Protocol;
@@ -172,7 +175,8 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
             return Result.Unavailable("Not connected to the MQTT broker.");
         }
 
-        int published = 0;
+        // Published or dropped; the rest count as failed when publishing stops early.
+        int handled = 0;
 
         foreach (DataPoint dataPoint in dataPoints)
         {
@@ -180,8 +184,17 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
 
             try
             {
+                IReadOnlyList<MqttTopicLevel>? levels = TopicLevelsFor(dataPoint.Quality);
+
+                if (levels is null)
+                {
+                    // Rejected and no topic for it: dropped. The route runner normally filters these already.
+                    handled++;
+                    continue;
+                }
+
                 // Inside the try: the value is an arbitrary object and may not be serializable.
-                topic = RenderTopic(_target.Configuration.TopicLevels, dataPoint);
+                topic = RenderTopic(levels, dataPoint);
                 MqttApplicationMessage message = BuildMessage(topic, dataPoint);
 
                 long started = _timeProvider.GetTimestamp();
@@ -190,7 +203,11 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
                 if (!publishResult.IsSuccess)
                 {
                     // This one and all after it, which are not attempted.
-                    _metrics.RecordFailed(_targetIdTag, dataPoints.Count - published, publishResult.ReasonCode.ToString());
+                    _metrics.RecordFailed(
+                        _targetIdTag,
+                        dataPoints.Count - handled,
+                        publishResult.ReasonCode.ToString()
+                    );
 
                     return Result.Unavailable(
                         $"MQTT broker rejected the message for '{dataPoint.Path}': {publishResult.ReasonCode} {publishResult.ReasonString}"
@@ -204,11 +221,11 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
                     acknowledgedAt - dataPoint.ReceivedTimestamp,
                     acknowledgedAt - dataPoint.SourceTimestamp
                 );
-                published++;
+                handled++;
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
-                _metrics.RecordFailed(_targetIdTag, dataPoints.Count - published, ex.GetType().FullName ?? ex.GetType().Name);
+                _metrics.RecordFailed(_targetIdTag, dataPoints.Count - handled, MetricConventions.ErrorType(ex));
                 _logger.LogWarning(ex, "Could not publish {Path} to MQTT topic {Topic}.", dataPoint.Path, topic);
 
                 return Result.Unavailable($"Could not publish '{dataPoint.Path}' to MQTT: {ex.Message}");
@@ -216,6 +233,44 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
         }
 
         return Result.Success();
+    }
+
+    /// <summary>
+    /// The topic for a value of <paramref name="quality"/>: the normal one if it meets the minimum quality, otherwise
+    /// the rejected values' topic, or <c>null</c> if rejected values are dropped.
+    /// </summary>
+    private IReadOnlyList<MqttTopicLevel>? TopicLevelsFor(DataQuality quality)
+    {
+        MqttDataTargetConfiguration configuration = _target.Configuration;
+
+        if (configuration.Accepts(quality))
+        {
+            return configuration.TopicLevels;
+        }
+
+        return configuration.PublishesRejectedValues ? configuration.RejectedTopicLevels : null;
+    }
+
+    /// <summary>Sends an MQTT ping, which the broker must answer, over the open connection.</summary>
+    public async Task<HealthCheckResult> CheckHealthAsync(CancellationToken cancellationToken = default)
+    {
+        string brokerUrl = _target.Configuration.BrokerUrl.ToString();
+
+        if (!_client.IsConnected)
+        {
+            return HealthCheckResult.Unhealthy($"Not connected to MQTT broker '{brokerUrl}'.");
+        }
+
+        try
+        {
+            await _client.PingAsync(cancellationToken);
+
+            return HealthCheckResult.Healthy($"MQTT broker '{brokerUrl}' answers.");
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            return HealthCheckResult.Unhealthy($"MQTT broker '{brokerUrl}' does not answer: {ex.Message}", ex);
+        }
     }
 
     public async Task DisconnectAsync(CancellationToken cancellationToken = default)
@@ -260,9 +315,12 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
     {
         Uri brokerUrl = target.Configuration.BrokerUrl;
         bool useTls = brokerUrl.Scheme == MqttDataTargetConfiguration.UriSchemeMqtts;
-        int port = brokerUrl.IsDefaultPort || brokerUrl.Port < 0
-            ? useTls ? DEFAULT_TLS_PORT : DEFAULT_PORT
-            : brokerUrl.Port;
+        int port =
+            brokerUrl.IsDefaultPort || brokerUrl.Port < 0
+                ? useTls
+                    ? DEFAULT_TLS_PORT
+                    : DEFAULT_PORT
+                : brokerUrl.Port;
 
         return new MqttClientOptionsBuilder()
             .WithTcpServer(brokerUrl.Host, port)

@@ -1,4 +1,5 @@
 using AndRod.Solutions.Application.DependencyInjection;
+using AndRod.Solutions.Application.Health;
 using AndRod.Solutions.Application.Routes.Running;
 using AndRod.Solutions.Base.DependencyInjection;
 using AndRod.Solutions.Domain.DependencyInjection;
@@ -7,8 +8,10 @@ using AndRod.Solutions.Infrastructure.Mqtt.DependencyInjection;
 using AndRod.Solutions.Infrastructure.OpcUa.DependencyInjection;
 using AndRod.Solutions.Infrastructure.Persistence;
 using AndRod.Solutions.Web.Components;
+using AndRod.Solutions.Web.Health;
 using AndRod.Solutions.Web.Setup;
 using AndRod.Solutions.Web.Telemetry;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using MudBlazor.Services;
 
@@ -29,7 +32,10 @@ builder
     .AddInfrastructure(o => o.UseSqlite(connectionString), keyOptions)
     .AddOpcUaInfrastructure(o => builder.Configuration.GetSection("OpcUa").Bind(o))
     .AddMqttInfrastructure()
-    .AddRouteRunner(o => builder.Configuration.GetSection(RouteRunnerOptions.SECTION_NAME).Bind(o));
+    .AddRouteRunner(o => builder.Configuration.GetSection(RouteRunnerOptions.SECTION_NAME).Bind(o))
+    .AddPartnerHealthMonitor(o => builder.Configuration.GetSection(PartnerHealthOptions.SECTION_NAME).Bind(o));
+
+builder.Services.AddHealthChecks().AddCheck<PartnersHealthCheck>(PartnersHealthCheck.NAME);
 
 builder.Services.AddSingleton<ScopedMediator>();
 
@@ -38,10 +44,10 @@ builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 
 WebApplication app = builder.Build();
 
-// Until the first release ships EF Core migrations, create the schema on startup.
+// Creates the database or brings it up to date by applying the pending EF Core migrations.
 using (IServiceScope scope = app.Services.CreateScope())
 {
-    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreatedAsync();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 }
 
 if (!app.Environment.IsDevelopment())
@@ -57,6 +63,8 @@ app.UseHttpsRedirection();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+// Reports the latest partner checks; polling it does not connect to the partners.
+app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthResponseWriter.WriteAsync });
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
 await app.RunAsync();

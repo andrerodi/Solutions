@@ -1,0 +1,34 @@
+@using AndRod.Solutions.Application.Health
+@inject PartnerHealthChecker Checker
+
+@* Checks all data sources and data targets now instead of waiting for the next round. *@
+
+<MudTooltip Text="Check availability of all data sources and targets now">
+    <MudButton Variant="Variant.Outlined" Disabled="_checking" OnClick="CheckAsync"
+               StartIcon="@(_checking ? null : Icons.Material.Filled.MonitorHeart)">
+        @if (_checking)
+        {
+            <MudProgressCircular Size="Size.Small" Indeterminate Class="mr-2" />
+        }
+        Check now
+    </MudButton>
+</MudTooltip>
+
+@code {
+    private bool _checking;
+
+    private async Task CheckAsync()
+    {
+        _checking = true;
+
+        try
+        {
+            // The page re-renders through PartnerHealthChecker.Changed.
+            await Checker.CheckAllAsync();
+        }
+        finally
+        {
+            _checking = false;
+        }
+    }
+}

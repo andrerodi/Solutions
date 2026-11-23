@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
-using AndRod.Solutions.Application.DataPoints;
+using AndRod.Solutions.Base.Telemetry;
+using AndRod.Solutions.Domain.DataPoints;
 
 namespace AndRod.Solutions.Infrastructure.OpcUa;
 
@@ -22,17 +24,8 @@ internal sealed class OpcUaMetrics
     public const string TAG_MODE = "androd.opcua.mode";
     public const string TAG_ENDPOINT = "androd.opcua.endpoint";
 
-    /// <summary>Why an operation failed; the OpenTelemetry semantic convention <c>error.type</c>.</summary>
-    public const string TAG_ERROR_TYPE = "error.type";
-
     public const string MODE_SUBSCRIBE = "subscribe";
     public const string MODE_READ = "read";
-
-    /// <summary>Bucket boundaries in seconds; the SDK's default buckets are meant for milliseconds.</summary>
-    private static readonly InstrumentAdvice<double> DurationAdvice = new()
-    {
-        HistogramBucketBoundaries = [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60],
-    };
 
     private readonly Meter _meter;
     private readonly Counter<long> _received;
@@ -42,6 +35,9 @@ internal sealed class OpcUaMetrics
     private readonly Counter<long> _sessionsOutdated;
     private readonly Histogram<double> _connectDuration;
     private readonly Histogram<double> _readDuration;
+
+    /// <summary>The running subscriptions reported by <c>androd.opcua.monitored_items</c>; see <see cref="TrackMonitoredItems"/>.</summary>
+    private readonly ConcurrentDictionary<object, (string SourceId, Func<int> Count)> _monitoredItems = new();
 
     public OpcUaMetrics(IMeterFactory meterFactory)
     {
@@ -79,14 +75,20 @@ internal sealed class OpcUaMetrics
             "s",
             "How long opening a session took, including loading the server's data types; failed attempts carry error.type.",
             tags: null,
-            DurationAdvice
+            MetricConventions.DurationAdvice
         );
         _readDuration = _meter.CreateHistogram(
             "androd.opcua.read.duration",
             "s",
             "How long reading all variables of a data source took; failed reads carry error.type.",
             tags: null,
-            DurationAdvice
+            MetricConventions.DurationAdvice
+        );
+        _meter.CreateObservableGauge(
+            "androd.opcua.monitored_items",
+            ObserveMonitoredItems,
+            "{item}",
+            "Variables the OPC UA server accepted to monitor, by data source."
         );
     }
 
@@ -101,12 +103,34 @@ internal sealed class OpcUaMetrics
         );
     }
 
+    /// <summary>
+    /// Reports <paramref name="count"/> as <c>androd.opcua.monitored_items</c> for the data source
+    /// <paramref name="sourceId"/>, until the returned registration is disposed.
+    /// </summary>
+    /// <remarks>
+    /// One registration per subscription rather than an instrument per connector: connectors come and go, and the
+    /// meter would keep every instrument, and the connector its callback holds, alive.
+    /// </remarks>
+    public IDisposable TrackMonitoredItems(string sourceId, Func<int> count)
+    {
+        ArgumentNullException.ThrowIfNull(sourceId);
+        ArgumentNullException.ThrowIfNull(count);
+
+        // A token rather than the source id: when a subscription moves to a new session, the old one may unregister
+        // after the new one registered.
+        object key = new();
+        _monitoredItems[key] = (sourceId, count);
+
+        return new Registration(_monitoredItems, key);
+    }
+
     public void RecordReceived(string sourceId, DataQuality quality, string mode)
     {
         _received.Add(1, new(TAG_SOURCE_ID, sourceId), new(TAG_QUALITY, QualityTag(quality)), new(TAG_MODE, mode));
     }
 
-    public void RecordDropped(string sourceId) => _dropped.Add(1, new KeyValuePair<string, object?>(TAG_SOURCE_ID, sourceId));
+    public void RecordDropped(string sourceId) =>
+        _dropped.Add(1, new KeyValuePair<string, object?>(TAG_SOURCE_ID, sourceId));
 
     public void RecordMonitoredItemRejected(string sourceId) =>
         _monitoredItemsRejected.Add(1, new KeyValuePair<string, object?>(TAG_SOURCE_ID, sourceId));
@@ -117,31 +141,17 @@ internal sealed class OpcUaMetrics
     public void RecordSessionOutdated(string endpoint) =>
         _sessionsOutdated.Add(1, new KeyValuePair<string, object?>(TAG_ENDPOINT, endpoint));
 
-    public void RecordConnect(string endpoint, TimeSpan duration, Exception? error)
+    public void RecordConnect(string endpoint, TimeSpan duration, Exception? error) =>
+        _connectDuration.RecordSeconds(duration, new(TAG_ENDPOINT, endpoint), ErrorType(error));
+
+    public void RecordRead(string sourceId, TimeSpan duration, Exception? error) =>
+        _readDuration.RecordSeconds(duration, new(TAG_SOURCE_ID, sourceId), ErrorType(error));
+
+    private IEnumerable<Measurement<int>> ObserveMonitoredItems()
     {
-        KeyValuePair<string, object?> tag = new(TAG_ENDPOINT, endpoint);
-
-        if (error is null)
+        foreach ((string sourceId, Func<int> count) in _monitoredItems.Values)
         {
-            _connectDuration.Record(duration.TotalSeconds, tag);
-        }
-        else
-        {
-            _connectDuration.Record(duration.TotalSeconds, tag, new(TAG_ERROR_TYPE, ErrorType(error)));
-        }
-    }
-
-    public void RecordRead(string sourceId, TimeSpan duration, Exception? error)
-    {
-        KeyValuePair<string, object?> tag = new(TAG_SOURCE_ID, sourceId);
-
-        if (error is null)
-        {
-            _readDuration.Record(duration.TotalSeconds, tag);
-        }
-        else
-        {
-            _readDuration.Record(duration.TotalSeconds, tag, new(TAG_ERROR_TYPE, ErrorType(error)));
+            yield return new Measurement<int>(count(), new KeyValuePair<string, object?>(TAG_SOURCE_ID, sourceId));
         }
     }
 
@@ -155,5 +165,13 @@ internal sealed class OpcUaMetrics
             _ => "unknown",
         };
 
-    private static string ErrorType(Exception error) => error.GetType().FullName ?? error.GetType().Name;
+    private static string? ErrorType(Exception? error) => error is null ? null : MetricConventions.ErrorType(error);
+
+    private sealed class Registration(
+        ConcurrentDictionary<object, (string SourceId, Func<int> Count)> registrations,
+        object key
+    ) : IDisposable
+    {
+        public void Dispose() => registrations.TryRemove(key, out _);
+    }
 }

@@ -5,6 +5,7 @@ using AndRod.Solutions.Infrastructure.OpcUa.IntegrationTests.Client;
 using AndRod.Solutions.Infrastructure.OpcUa.IntegrationTests.Server;
 using Ardalis.Result;
 using Microsoft.Extensions.Diagnostics.Metrics.Testing;
+using AndRod.Solutions.Base.Telemetry;
 
 namespace AndRod.Solutions.Infrastructure.OpcUa.IntegrationTests;
 
@@ -45,12 +46,12 @@ public sealed class MetricsTests : IAsyncLifetime
 
         Assert.True(result.IsSuccess, string.Join("; ", result.Errors));
         CollectedMeasurement<double> connected = Assert.Single(connect.GetMeasurementSnapshot());
-        Assert.False(connected.ContainsTags(OpcUaMetrics.TAG_ERROR_TYPE));
+        Assert.False(connected.ContainsTags(MetricConventions.TAG_ERROR_TYPE));
         Assert.Equal(_server.EndpointUrl.ToString().TrimEnd('/'), ((string)connected.Tags[OpcUaMetrics.TAG_ENDPOINT]!).TrimEnd('/'));
 
         CollectedMeasurement<double> readMeasurement = Assert.Single(read.GetMeasurementSnapshot());
         Assert.Equal(source.Id.Value.ToString(), readMeasurement.Tags[OpcUaMetrics.TAG_SOURCE_ID]);
-        Assert.False(readMeasurement.ContainsTags(OpcUaMetrics.TAG_ERROR_TYPE));
+        Assert.False(readMeasurement.ContainsTags(MetricConventions.TAG_ERROR_TYPE));
 
         IReadOnlyList<CollectedMeasurement<long>> readPoints = received.GetMeasurementSnapshot();
         Assert.Equal(2, readPoints.Count);
@@ -81,7 +82,7 @@ public sealed class MetricsTests : IAsyncLifetime
 
         Assert.Equal(ResultStatus.Unavailable, result.Status);
         CollectedMeasurement<double> measurement = Assert.Single(connect.GetMeasurementSnapshot());
-        Assert.True(measurement.ContainsTags(OpcUaMetrics.TAG_ERROR_TYPE));
+        Assert.True(measurement.ContainsTags(MetricConventions.TAG_ERROR_TYPE));
     }
 
     [Fact]
@@ -111,6 +112,54 @@ public sealed class MetricsTests : IAsyncLifetime
         Assert.All(points, m => Assert.Equal(OpcUaMetrics.MODE_SUBSCRIBE, m.Tags[OpcUaMetrics.TAG_MODE]));
         Assert.Contains(points, m => Equals(m.Tags[OpcUaMetrics.TAG_QUALITY], "good"));
         Assert.Contains(points, m => Equals(m.Tags[OpcUaMetrics.TAG_QUALITY], "bad"));
+    }
+
+    [Fact]
+    public async Task Subscribe_ReportsAcceptedMonitoredItemsWhileSubscriptionRuns()
+    {
+        using MetricCollector<int> monitoredItems = Collect<int>("androd.opcua.monitored_items");
+        OpcUaDataSource source = TestClient.CreateSource(
+            _server,
+            [
+                TestOpcUaServer.PathOf(TestOpcUaServerOptions.Temperature),
+                TestOpcUaServer.PathOf(TestOpcUaServerOptions.Counter),
+                TestOpcUaServer.PathOf("DoesNotExist"),
+            ]
+        );
+        await using IDataSourceConnector connector = await ConnectAsync(source);
+        string sourceId = source.Id.Value.ToString();
+
+        IAsyncEnumerator<DataPoint> stream = connector.SubscribeAsync(Ct).GetAsyncEnumerator(Ct);
+
+        try
+        {
+            await stream.FirstMatchAsync(p => p.Path == TestOpcUaServer.PathOf("DoesNotExist"), "for the missing node");
+
+            // The rejected node is not counted; the other two are once the server created them.
+            await TestWait.UntilAsync(
+                () => ObserveMonitoredItems(monitoredItems, sourceId) == 2,
+                "both existing variables are reported as monitored"
+            );
+        }
+        finally
+        {
+            // Ending the enumeration deletes the subscription.
+            await stream.DisposeAsync();
+        }
+
+        Assert.Null(ObserveMonitoredItems(monitoredItems, sourceId));
+    }
+
+    /// <summary>The value the gauge reports for <paramref name="sourceId"/> now, or <c>null</c> if it reports none.</summary>
+    private static int? ObserveMonitoredItems(MetricCollector<int> collector, string sourceId)
+    {
+        collector.Clear();
+        collector.RecordObservableInstruments();
+
+        return collector
+            .GetMeasurementSnapshot()
+            .LastOrDefault(m => Equals(m.Tags[OpcUaMetrics.TAG_SOURCE_ID], sourceId))
+            ?.Value;
     }
 
     private MetricCollector<T> Collect<T>(string instrumentName)

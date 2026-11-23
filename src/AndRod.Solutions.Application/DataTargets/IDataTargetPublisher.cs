@@ -1,6 +1,7 @@
 using AndRod.Solutions.Application.DataPoints;
 using AndRod.Solutions.Domain.DataTargets;
 using Ardalis.Result;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace AndRod.Solutions.Application.DataTargets;
 
@@ -30,6 +31,17 @@ public interface IDataTargetPublisher : IAsyncDisposable
         IReadOnlyCollection<DataPoint> dataPoints,
         CancellationToken cancellationToken = default
     );
+
+    /// <summary>
+    /// Checks whether the target is available and working, by asking it over the open connection rather than
+    /// trusting <see cref="IsConnected"/>, which may lag behind a connection that was just lost.
+    /// </summary>
+    /// <returns>
+    /// <see cref="HealthStatus.Healthy"/> if the target answers and works normally, <see cref="HealthStatus.Degraded"/>
+    /// if it answers but reports a problem, and <see cref="HealthStatus.Unhealthy"/> if not connected or the
+    /// target does not answer. Never throws for an unavailable target.
+    /// </returns>
+    Task<HealthCheckResult> CheckHealthAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Closes the connection. Does nothing if not connected.</summary>
     Task DisconnectAsync(CancellationToken cancellationToken = default);

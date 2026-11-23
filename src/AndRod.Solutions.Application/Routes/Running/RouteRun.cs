@@ -124,7 +124,11 @@ internal sealed class RouteRun
                     {
                         foreach (TargetOutput output in _outputs)
                         {
-                            output.Buffer.Writer.TryWrite(point);
+                            // Values below the target's minimum quality are dropped here, unless it publishes them itself.
+                            if (output.Target.Configuration.Forwards(point.Quality))
+                            {
+                                output.Buffer.Writer.TryWrite(point);
+                            }
                         }
 
                         delay = _options.RetryDelay;

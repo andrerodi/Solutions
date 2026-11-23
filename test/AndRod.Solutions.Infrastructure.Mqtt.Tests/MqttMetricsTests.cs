@@ -1,5 +1,6 @@
 using System.Diagnostics.Metrics;
 using AndRod.Solutions.Application.DataPoints;
+using AndRod.Solutions.Domain.DataPoints;
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataTargets.Mqtt;
 using Ardalis.Result;
@@ -8,6 +9,7 @@ using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Logging.Abstractions;
 using MQTTnet;
 using NSubstitute;
+using AndRod.Solutions.Base.Telemetry;
 
 namespace AndRod.Solutions.Infrastructure.Mqtt.Tests;
 
@@ -57,7 +59,7 @@ public sealed class MqttMetricsTests : IDisposable
         CollectedMeasurement<long> measurement = Assert.Single(failed.GetMeasurementSnapshot());
         Assert.Equal(2, measurement.Value);
         Assert.Equal(TargetId, measurement.Tags[MqttMetrics.TAG_TARGET_ID]);
-        Assert.Equal(MqttMetrics.ERROR_NOT_CONNECTED, measurement.Tags[MqttMetrics.TAG_ERROR_TYPE]);
+        Assert.Equal(MqttMetrics.ERROR_NOT_CONNECTED, measurement.Tags[MetricConventions.TAG_ERROR_TYPE]);
     }
 
     [Fact]
@@ -95,7 +97,7 @@ public sealed class MqttMetricsTests : IDisposable
 
         CollectedMeasurement<long> measurement = Assert.Single(failed.GetMeasurementSnapshot());
         Assert.Equal(3, measurement.Value);
-        Assert.Equal(nameof(MqttClientPublishReasonCode.NotAuthorized), measurement.Tags[MqttMetrics.TAG_ERROR_TYPE]);
+        Assert.Equal(nameof(MqttClientPublishReasonCode.NotAuthorized), measurement.Tags[MetricConventions.TAG_ERROR_TYPE]);
     }
 
     [Fact]

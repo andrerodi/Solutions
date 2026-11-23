@@ -20,6 +20,7 @@ using System.Text.Json;
 using AndRod.Solutions.Application.DataPoints;
 using AndRod.Solutions.Application.DataSources;
 using AndRod.Solutions.Base.Domain.ValueObjects;
+using AndRod.Solutions.Domain.DataPoints;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Infrastructure.OpcUa.DependencyInjection;
 using Ardalis.Result;

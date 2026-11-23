@@ -1,6 +1,7 @@
 using AndRod.Solutions.Application.Behaviors;
 using AndRod.Solutions.Application.DataSources;
 using AndRod.Solutions.Application.DataTargets;
+using AndRod.Solutions.Application.Health;
 using AndRod.Solutions.Application.Routes.Running;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
@@ -59,6 +60,32 @@ public static class DI
             .ValidateOnStart();
 
         services.AddHostedService<RouteRunner>();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Checks every data source and data target in the background (see <see cref="PartnerHealthMonitor"/>) and
+    /// registers the <see cref="PartnerHealthChecker"/> that holds the latest results. Requires
+    /// <see cref="AddApplicationServices"/>, a registered <see cref="Persistence.IAppDbContext"/> and a host that
+    /// starts hosted services. Add <see cref="PartnersHealthCheck"/> to ASP.NET Core health checks to report them.
+    /// </summary>
+    public static IServiceCollection AddPartnerHealthMonitor(
+        this IServiceCollection services,
+        Action<PartnerHealthOptions>? configure = null
+    )
+    {
+        services
+            .AddOptions<PartnerHealthOptions>()
+            .Configure(o => configure?.Invoke(o))
+            .Validate(o => o.Interval > TimeSpan.Zero, "PartnerHealth:Interval must be positive.")
+            .Validate(o => o.Timeout > TimeSpan.Zero, "PartnerHealth:Timeout must be positive.")
+            .Validate(o => o.MaxConcurrentChecks > 0, "PartnerHealth:MaxConcurrentChecks must be positive.")
+            .ValidateOnStart();
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<PartnerHealthChecker>();
+        services.AddHostedService<PartnerHealthMonitor>();
 
         return services;
     }

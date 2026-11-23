@@ -1,0 +1,56 @@
+@using AndRod.Solutions.Application.Health
+@using Microsoft.Extensions.Diagnostics.HealthChecks
+
+@* Health of one kind of partner: good, bad and total counts on top of a table of the partners. *@
+
+<MudText Typo="Typo.h5" Class="mb-3">@Title</MudText>
+
+<MudGrid Spacing="3" Class="mb-3">
+    <MudItem xs="12" sm="4">
+        <PartnerHealthStat Label="Good" Value="Good" Color="Color.Success" Icon="@Icons.Material.Filled.CheckCircle" />
+    </MudItem>
+    <MudItem xs="12" sm="4">
+        <PartnerHealthStat Label="Bad" Value="Bad" Color="@(Bad > 0 ? Color.Error : Color.Default)"
+                           Icon="@Icons.Material.Filled.Error" />
+    </MudItem>
+    <MudItem xs="12" sm="4">
+        <PartnerHealthStat Label="Total" Value="Partners.Count" Color="Color.Primary" Icon="@Icons.Material.Filled.Hub" />
+    </MudItem>
+</MudGrid>
+
+<MudTable Items="Partners" Dense Hover Outlined Elevation="0" T="PartnerHealth" Loading="Loading" Class="mb-8">
+    <HeaderContent>
+        <MudTh>Status</MudTh>
+        <MudTh>Name</MudTh>
+        <MudTh>Details</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Status"><PartnerHealthChip Health="context" /></MudTd>
+        <MudTd DataLabel="Name">@context.Name</MudTd>
+        <MudTd DataLabel="Details"><MudText Typo="Typo.body2" Color="Color.Secondary">@context.Description</MudText></MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Color="Color.Secondary">@(Loading ? "Checking…" : EmptyText)</MudText>
+    </NoRecordsContent>
+</MudTable>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    /// <summary>The partners to show, already sorted.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<PartnerHealth> Partners { get; set; } = [];
+
+    /// <summary>Whether the first round of checks has not finished yet.</summary>
+    [Parameter]
+    public bool Loading { get; set; }
+
+    [Parameter]
+    public string EmptyText { get; set; } = "Nothing configured yet.";
+
+    private int Good => Partners.Count(p => p.Status == HealthStatus.Healthy);
+
+    // Degraded counts as bad: it needs attention just like unavailable.
+    private int Bad => Partners.Count - Good;
+}

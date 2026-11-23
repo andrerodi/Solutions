@@ -1,3 +1,4 @@
+using AndRod.Solutions.Domain.DataPoints;
 using AndRod.Solutions.Domain.DataTargets;
 using AndRod.Solutions.Domain.DataTargets.Mqtt;
 using AndRod.Solutions.Domain.DataTargets.RabbitMq;
@@ -99,6 +100,34 @@ public sealed class DataTargetPersistenceTests : IDisposable
     }
 
     [Fact]
+    public async Task MqttTarget_MinimumQualityAndRejectedTopic_RoundTrip()
+    {
+        MqttDataTarget original = MqttDataTarget.Create(
+            "Quality Broker",
+            MqttDataTargetConfiguration.Create(
+                new Uri("mqtt://broker.local"),
+                [MqttTopicLevel.Literal("plant"), MqttTopicLevel.VariableName],
+                DataQuality.Uncertain,
+                [MqttTopicLevel.Literal("plant"), MqttTopicLevel.Literal("rejected"), MqttTopicLevel.VariableName]
+            )
+        );
+        MqttDataTarget dropping = MqttDataTarget.Create(
+            "Dropping Broker",
+            MqttDataTargetConfiguration.Create(new Uri("mqtt://broker.local"), [MqttTopicLevel.Literal("plant")])
+        );
+        await SaveAsync(original, dropping);
+
+        await using AppDbContext db = _db.CreateContext();
+        MqttDataTarget loaded = (MqttDataTarget)await LoadAsync(db, original.Id);
+        MqttDataTarget loadedDropping = (MqttDataTarget)await LoadAsync(db, dropping.Id);
+
+        Assert.Equal(DataQuality.Uncertain, loaded.Configuration.MinimumQuality);
+        Assert.Equal(original.Configuration.RejectedTopicLevels, loaded.Configuration.RejectedTopicLevels);
+        Assert.Equal(DataQuality.Good, loadedDropping.Configuration.MinimumQuality);
+        Assert.Empty(loadedDropping.Configuration.RejectedTopicLevels);
+    }
+
+    [Fact]
     public async Task MqttTopicLevels_AreStoredAsJsonWithKindNames()
     {
         await SaveAsync(
@@ -128,8 +157,10 @@ public sealed class DataTargetPersistenceTests : IDisposable
         IEntityType mqtt = db.Model.FindEntityType(typeof(MqttDataTargetConfiguration))!;
         IEntityType rabbitMq = db.Model.FindEntityType(typeof(RabbitMqDataTargetConfiguration))!;
 
-        Assert.Equal("BrokerUrl", mqtt.FindProperty("BrokerUrl")!.GetColumnName());
-        Assert.Equal("BrokerUrl", rabbitMq.FindProperty("BrokerUrl")!.GetColumnName());
+        // Asked for the table's column: without a table, GetColumnName returns the default, not the uniquified name.
+        StoreObjectIdentifier table = StoreObjectIdentifier.Table(mqtt.GetTableName()!);
+        Assert.Equal("BrokerUrl", mqtt.FindProperty("BrokerUrl")!.GetColumnName(table));
+        Assert.Equal("BrokerUrl", rabbitMq.FindProperty("BrokerUrl")!.GetColumnName(table));
     }
 
     [Fact]

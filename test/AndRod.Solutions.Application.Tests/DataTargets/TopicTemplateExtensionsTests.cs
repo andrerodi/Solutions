@@ -1,5 +1,6 @@
 using AndRod.Solutions.Application.DataPoints;
 using AndRod.Solutions.Application.DataTargets;
+using AndRod.Solutions.Domain.DataPoints;
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataTargets;
 

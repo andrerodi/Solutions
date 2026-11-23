@@ -1,12 +1,15 @@
 @using AndRod.Solutions.Application.DataTargets.DeleteDataTarget
 @using AndRod.Solutions.Application.DataTargets.GetDataTargets
 @using AndRod.Solutions.Domain.DataTargets
+@using AndRod.Solutions.Application.Health
+@inherits PartnerHealthComponentBase
 @inject ScopedMediator Mediator
 @inject IDialogService DialogService
 
 <MudStack Row AlignItems="AlignItems.Center" Class="mb-3">
     <MudText Color="Color.Secondary">The brokers values are published to.</MudText>
     <MudSpacer />
+    <CheckHealthButton />
     <MudMenu Label="New target" StartIcon="@Icons.Material.Filled.Add" EndIcon="@Icons.Material.Filled.ArrowDropDown"
              Variant="Variant.Filled" Color="Color.Primary" AnchorOrigin="Origin.BottomRight"
              TransformOrigin="Origin.TopRight">
@@ -18,6 +21,7 @@
 <MudTable Items="_targets" Loading="_loading" Dense Hover Outlined Elevation="0" T="DataTargetSummary">
     <HeaderContent>
         <MudTh>Name</MudTh>
+        <MudTh>Status</MudTh>
         <MudTh>Type</MudTh>
         <MudTh>Broker</MudTh>
         <MudTh>Topic / routing</MudTh>
@@ -26,6 +30,9 @@
     </HeaderContent>
     <RowTemplate>
         <MudTd DataLabel="Name">@context.Name</MudTd>
+        <MudTd DataLabel="Status">
+            <PartnerHealthChip Health="HealthChecker.Find(PartnerKind.DataTarget, context.Id.Value)" />
+        </MudTd>
         <MudTd DataLabel="Type"><MudChip T="string" Size="Size.Small">@KindText(context.Kind)</MudChip></MudTd>
         <MudTd DataLabel="Broker"><code>@context.Broker</code></MudTd>
         <MudTd DataLabel="Topic / routing"><code>@context.Destination</code></MudTd>

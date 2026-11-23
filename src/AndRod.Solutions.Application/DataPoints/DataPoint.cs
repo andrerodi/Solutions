@@ -1,3 +1,4 @@
+using AndRod.Solutions.Domain.DataPoints;
 using AndRod.Solutions.Domain.DataSources;
 
 namespace AndRod.Solutions.Application.DataPoints;

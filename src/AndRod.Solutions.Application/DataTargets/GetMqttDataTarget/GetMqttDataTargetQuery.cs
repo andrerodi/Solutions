@@ -1,3 +1,4 @@
+using AndRod.Solutions.Domain.DataPoints;
 using AndRod.Solutions.Domain.DataTargets;
 using AndRod.Solutions.Domain.DataTargets.Mqtt;
 using Ardalis.Result;
@@ -15,5 +16,7 @@ public sealed record MqttDataTargetDetails(
     long Version,
     string Name,
     string BrokerUrl,
-    IReadOnlyList<MqttTopicLevel> TopicLevels
+    IReadOnlyList<MqttTopicLevel> TopicLevels,
+    DataQuality MinimumQuality,
+    IReadOnlyList<MqttTopicLevel> RejectedTopicLevels
 );

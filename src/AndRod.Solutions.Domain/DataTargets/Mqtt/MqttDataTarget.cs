@@ -1,3 +1,4 @@
+using AndRod.Solutions.Domain.DataPoints;
 using FluentValidation;
 
 namespace AndRod.Solutions.Domain.DataTargets.Mqtt;
@@ -13,10 +14,15 @@ public sealed class MqttDataTarget : DataTarget
         (MqttDataTargetConfiguration)base.Configuration;
 
     /// <summary>
-    /// Changes the broker and topic of this data target. The configuration keeps its identity; only its values change.
+    /// Changes the broker, topics and minimum quality of this data target. The configuration keeps its identity;
+    /// only its values change.
     /// </summary>
-    public void Reconfigure(Uri brokerUrl, IEnumerable<MqttTopicLevel> topicLevels) =>
-        Configuration.Update(brokerUrl, topicLevels);
+    public void Reconfigure(
+        Uri brokerUrl,
+        IEnumerable<MqttTopicLevel> topicLevels,
+        DataQuality minimumQuality,
+        IEnumerable<MqttTopicLevel>? rejectedTopicLevels
+    ) => Configuration.Update(brokerUrl, topicLevels, minimumQuality, rejectedTopicLevels);
 
     public static MqttDataTarget Create(string name, MqttDataTargetConfiguration configuration)
     {

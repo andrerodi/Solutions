@@ -9,10 +9,15 @@ namespace AndRod.Solutions.Infrastructure.Persistence.Configurations.DataTargets
 internal sealed class DataTargetConfigurationEntityConfiguration
     : IEntityTypeConfiguration<DataTargetConfiguration>
 {
+    /// <summary>The column every configuration type's broker URL is stored in.</summary>
+    internal const string BROKER_URL_COLUMN = "BrokerUrl";
+
     public void Configure(EntityTypeBuilder<DataTargetConfiguration> builder)
     {
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).ValueGeneratedNever();
+
+        builder.Property(x => x.MinimumQuality).HasConversion<string>().HasMaxLength(20).IsRequired();
 
         builder
             .HasDiscriminator<string>("ConfigurationType")
@@ -27,8 +32,8 @@ internal sealed class MqttDataTargetConfigurationEntityConfiguration
     public void Configure(EntityTypeBuilder<MqttDataTargetConfiguration> builder)
     {
         // Uri is stored as its string form via EF Core's built-in converter.
-        // Sibling TPH types with a compatible BrokerUrl property share the same column.
-        builder.Property(x => x.BrokerUrl).IsRequired();
+        // Sibling TPH types share one BrokerUrl column; the name must be explicit, EF would otherwise uniquify it.
+        builder.Property(x => x.BrokerUrl).HasColumnName(DataTargetConfigurationEntityConfiguration.BROKER_URL_COLUMN).IsRequired();
 
         // Stored as one JSON column, e.g. [{"Kind":"Text","Text":"plant"},{"Kind":"SourceId","Text":null}].
         // Mapped via the backing field: complex collections must be IList<T>, the public property is read-only.
@@ -41,6 +46,17 @@ internal sealed class MqttDataTargetConfigurationEntityConfiguration
                 levels.Property(l => l.Kind).HasConversion<string>();
             }
         );
+
+        // Empty when rejected values are dropped.
+        builder.Ignore(x => x.RejectedTopicLevels);
+        builder.ComplexCollection<List<MqttTopicLevel>, MqttTopicLevel>(
+            "_rejectedTopicLevels",
+            levels =>
+            {
+                levels.ToJson("RejectedTopicLevels");
+                levels.Property(l => l.Kind).HasConversion<string>();
+            }
+        );
     }
 }
 
@@ -50,8 +66,8 @@ internal sealed class RabbitMqDataTargetConfigurationEntityConfiguration
     public void Configure(EntityTypeBuilder<RabbitMqDataTargetConfiguration> builder)
     {
         // Uri is stored as its string form via EF Core's built-in converter.
-        // Sibling TPH types with a compatible BrokerUrl property share the same column.
-        builder.Property(x => x.BrokerUrl).IsRequired();
+        // Sibling TPH types share one BrokerUrl column; the name must be explicit, EF would otherwise uniquify it.
+        builder.Property(x => x.BrokerUrl).HasColumnName(DataTargetConfigurationEntityConfiguration.BROKER_URL_COLUMN).IsRequired();
 
         builder
             .Property(x => x.Exchange)

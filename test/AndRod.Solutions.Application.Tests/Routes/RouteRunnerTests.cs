@@ -5,6 +5,7 @@ using AndRod.Solutions.Application.DataPoints;
 using AndRod.Solutions.Application.DataSources;
 using AndRod.Solutions.Application.DataTargets;
 using AndRod.Solutions.Application.Routes.Running;
+using AndRod.Solutions.Domain.DataPoints;
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Domain.DataTargets;
@@ -12,6 +13,7 @@ using AndRod.Solutions.Domain.DataTargets.Mqtt;
 using AndRod.Solutions.Domain.Routes;
 using Ardalis.Result;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -147,6 +149,56 @@ public sealed class RouteRunnerTests : IAsyncDisposable
         Assert.Single(_runner.Running);
     }
 
+    [Fact]
+    public async Task Apply_DropsValuesBelowATargetsMinimumQuality()
+    {
+        MqttDataTarget lenient = MqttDataTarget.Create(
+            "Lenient",
+            MqttDataTargetConfiguration.Create(
+                new Uri("mqtt://localhost"),
+                [MqttTopicLevel.Literal("plant")],
+                DataQuality.Uncertain
+            )
+        );
+        await _runner.ApplyAsync([Definition(_targetA, lenient)]);
+        FakeConnector connector = await _connectors.NextAsync();
+
+        DataPoint good = Point(1.0);
+        DataPoint uncertain = Point(2.0) with { Quality = DataQuality.Uncertain };
+        DataPoint bad = Point(3.0) with { Quality = DataQuality.Bad };
+        DataPoint last = Point(4.0);
+        connector.Push(good);
+        connector.Push(uncertain);
+        connector.Push(bad);
+        connector.Push(last);
+
+        await WaitUntil(() => _publishers.For(_targetA).Published.Count == 2 && _publishers.For(lenient).Published.Count == 3);
+        Assert.Equal([good, last], _publishers.For(_targetA).Published);
+        Assert.Equal([good, uncertain, last], _publishers.For(lenient).Published);
+    }
+
+    [Fact]
+    public async Task Apply_ForwardsRejectedValuesToATargetThatPublishesThem()
+    {
+        MqttDataTarget withRejectedTopic = MqttDataTarget.Create(
+            "With rejected topic",
+            MqttDataTargetConfiguration.Create(
+                new Uri("mqtt://localhost"),
+                [MqttTopicLevel.Literal("plant")],
+                DataQuality.Good,
+                [MqttTopicLevel.Literal("rejected")]
+            )
+        );
+        await _runner.ApplyAsync([Definition(withRejectedTopic)]);
+        FakeConnector connector = await _connectors.NextAsync();
+
+        DataPoint bad = Point(1.0) with { Quality = DataQuality.Bad };
+        connector.Push(bad);
+
+        await WaitUntil(() => _publishers.For(withRejectedTopic).Published.Count == 1);
+        Assert.Equal([bad], _publishers.For(withRejectedTopic).Published);
+    }
+
     public async ValueTask DisposeAsync() => await _runner.ApplyAsync([]);
 
     private RouteDefinition Definition(params DataTarget[] targets) =>
@@ -221,6 +273,9 @@ public sealed class RouteRunnerTests : IAsyncDisposable
         public Task<Result<DataSourceBrowseResult>> BrowseAsync(CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
+        public Task<HealthCheckResult> CheckHealthAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Task DisconnectAsync(CancellationToken cancellationToken = default)
         {
             IsConnected = false;
@@ -284,6 +339,9 @@ public sealed class RouteRunnerTests : IAsyncDisposable
 
             return Task.FromResult(Result.Success());
         }
+
+        public Task<HealthCheckResult> CheckHealthAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
 
         public Task DisconnectAsync(CancellationToken cancellationToken = default)
         {

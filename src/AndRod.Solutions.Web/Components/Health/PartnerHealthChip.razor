@@ -1,0 +1,61 @@
+@using AndRod.Solutions.Application.Health
+@using Microsoft.Extensions.Diagnostics.HealthChecks
+
+@* The latest health check result of a data source or data target, with the details in a tooltip. *@
+
+<MudTooltip>
+    <TooltipContent>
+        @if (Health is null)
+        {
+            <MudText Typo="Typo.body2">Not checked yet; checks run every few seconds.</MudText>
+        }
+        else
+        {
+            @if (!string.IsNullOrWhiteSpace(Health.Description))
+            {
+                <MudText Typo="Typo.body2">@Health.Description</MudText>
+            }
+            <MudText Typo="Typo.caption">
+                Checked at @Health.CheckedAt.ToLocalTime().ToString("HH:mm:ss") in @Health.Duration.TotalMilliseconds.ToString("0") ms
+            </MudText>
+        }
+    </TooltipContent>
+    <ChildContent>
+        <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="ChipColor" Icon="@ChipIcon">
+            @ChipText
+        </MudChip>
+    </ChildContent>
+</MudTooltip>
+
+@code {
+    /// <summary>The latest result, or <c>null</c> if the partner was not checked yet.</summary>
+    [Parameter]
+    public PartnerHealth? Health { get; set; }
+
+    private Color ChipColor =>
+        Health?.Status switch
+        {
+            HealthStatus.Healthy => Color.Success,
+            HealthStatus.Degraded => Color.Warning,
+            HealthStatus.Unhealthy => Color.Error,
+            _ => Color.Default,
+        };
+
+    private string ChipIcon =>
+        Health?.Status switch
+        {
+            HealthStatus.Healthy => Icons.Material.Filled.CheckCircle,
+            HealthStatus.Degraded => Icons.Material.Filled.Warning,
+            HealthStatus.Unhealthy => Icons.Material.Filled.Error,
+            _ => Icons.Material.Filled.HourglassEmpty,
+        };
+
+    private string ChipText =>
+        Health?.Status switch
+        {
+            HealthStatus.Healthy => "Available",
+            HealthStatus.Degraded => "Degraded",
+            HealthStatus.Unhealthy => "Unavailable",
+            _ => "Unknown",
+        };
+}

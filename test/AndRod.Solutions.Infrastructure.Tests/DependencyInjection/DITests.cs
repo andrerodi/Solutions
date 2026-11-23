@@ -40,7 +40,8 @@ public sealed class DITests : IDisposable
         AppDbContext db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>());
-        Assert.True(db.Database.EnsureCreated());
+        db.Database.Migrate();
+        Assert.NotEmpty(db.Database.GetAppliedMigrations());
     }
 
     [Fact]

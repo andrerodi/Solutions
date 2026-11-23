@@ -1,9 +1,37 @@
 @page "/"
+@using AndRod.Solutions.Application.Health
+@using Microsoft.Extensions.Diagnostics.HealthChecks
+@inherits PartnerHealthComponentBase
 
 <PageTitle>Overview · AndRod Solutions</PageTitle>
 
-<MudText Typo="Typo.h4" GutterBottom="true">Overview</MudText>
-<MudText Class="mb-4">Configure data sources, data targets and the routes between them.</MudText>
-<MudButton Href="setup" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Settings">
-    Open setup
-</MudButton>
+@{
+    bool loading = HealthChecker.LastCheckedAt is null;
+}
+
+<MudStack Row AlignItems="AlignItems.Center" Class="mb-4">
+    <MudText Typo="Typo.h4">Overview</MudText>
+    <MudSpacer />
+    @if (HealthChecker.LastCheckedAt is { } checkedAt)
+    {
+        <MudText Typo="Typo.caption" Color="Color.Secondary">Last checked at @checkedAt.ToLocalTime().ToString("HH:mm:ss")</MudText>
+    }
+    <CheckHealthButton />
+</MudStack>
+
+<PartnerHealthTable Title="Data sources" Partners="Sorted(PartnerKind.DataSource)" Loading="loading"
+                    EmptyText="No data sources yet." />
+
+<PartnerHealthTable Title="Data targets" Partners="Sorted(PartnerKind.DataTarget)" Loading="loading"
+                    EmptyText="No data targets yet." />
+
+@code {
+    // Unavailable first, so problems are seen without scrolling.
+    private PartnerHealth[] Sorted(PartnerKind kind) =>
+    [
+        .. HealthChecker.Current
+            .Where(p => p.Kind == kind)
+            .OrderByDescending(p => p.Status != HealthStatus.Healthy)
+            .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase),
+    ];
+}

@@ -2,12 +2,17 @@ using System.Diagnostics.Metrics;
 using System.Net;
 using System.Text.Json;
 using AndRod.Solutions.Application.DataPoints;
+using AndRod.Solutions.Domain.DataPoints;
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataTargets.Mqtt;
 using Ardalis.Result;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging.Abstractions;
 using MQTTnet;
+using MQTTnet.Protocol;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 
 namespace AndRod.Solutions.Infrastructure.Mqtt.Tests;
 
@@ -127,10 +132,143 @@ public class MqttDataTargetPublisherTests
         Assert.Equal(ResultStatus.Unavailable, result.Status);
     }
 
-    private static MqttDataTarget Target(string brokerUrl) =>
+    [Fact]
+    public async Task CheckHealthAsync_WhenNotConnected_IsUnhealthy()
+    {
+        IMqttClient client = Substitute.For<IMqttClient>();
+        await using ServiceProvider services = new ServiceCollection().AddMetrics().BuildServiceProvider();
+        await using MqttDataTargetPublisher publisher = CreatePublisher(client, services);
+
+        HealthCheckResult result = await publisher.CheckHealthAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HealthStatus.Unhealthy, result.Status);
+        await client.DidNotReceiveWithAnyArgs().PingAsync(default);
+    }
+
+    [Fact]
+    public async Task CheckHealthAsync_WhenTheBrokerAnswersThePing_IsHealthy()
+    {
+        IMqttClient client = Substitute.For<IMqttClient>();
+        client.IsConnected.Returns(true);
+        await using ServiceProvider services = new ServiceCollection().AddMetrics().BuildServiceProvider();
+        await using MqttDataTargetPublisher publisher = CreatePublisher(client, services);
+
+        HealthCheckResult result = await publisher.CheckHealthAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HealthStatus.Healthy, result.Status);
+        await client.ReceivedWithAnyArgs(1).PingAsync(default);
+    }
+
+    [Fact]
+    public async Task CheckHealthAsync_WhenThePingFails_IsUnhealthy()
+    {
+        IMqttClient client = Substitute.For<IMqttClient>();
+        client.IsConnected.Returns(true);
+        client.PingAsync(Arg.Any<CancellationToken>()).ThrowsAsync(new InvalidOperationException("connection reset"));
+        await using ServiceProvider services = new ServiceCollection().AddMetrics().BuildServiceProvider();
+        await using MqttDataTargetPublisher publisher = CreatePublisher(client, services);
+
+        HealthCheckResult result = await publisher.CheckHealthAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HealthStatus.Unhealthy, result.Status);
+        Assert.Contains("connection reset", result.Description);
+    }
+
+    [Fact]
+    public async Task PublishAsync_WithoutRejectedTopic_DropsRejectedValuesAndPublishesTheRest()
+    {
+        IMqttClient client = ConnectedClient();
+        await using ServiceProvider services = new ServiceCollection().AddMetrics().BuildServiceProvider();
+        await using MqttDataTargetPublisher publisher = CreatePublisher(client, services);
+
+        Result result = await publisher.PublishAsync(
+            [DataPoint, DataPoint with { Quality = DataQuality.Bad }, DataPoint with { Value = 80.0 }],
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(["plant/line1", "plant/line1"], PublishedTopics(client));
+    }
+
+    [Fact]
+    public async Task PublishAsync_WithRejectedTopic_PublishesRejectedValuesThere()
+    {
+        IMqttClient client = ConnectedClient();
+        await using ServiceProvider services = new ServiceCollection().AddMetrics().BuildServiceProvider();
+        await using MqttDataTargetPublisher publisher = CreatePublisher(
+            client,
+            services,
+            DataQuality.Good,
+            [MqttTopicLevel.Literal("plant"), MqttTopicLevel.Literal("rejected"), MqttTopicLevel.VariableName]
+        );
+
+        Result result = await publisher.PublishAsync(
+            [DataPoint, DataPoint with { Quality = DataQuality.Uncertain }],
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(["plant/line1", "plant/rejected/Machine1%2FTemperature"], PublishedTopics(client));
+    }
+
+    [Fact]
+    public async Task PublishAsync_WithMinimumQualityUncertain_PublishesUncertainValuesToTheTopic()
+    {
+        IMqttClient client = ConnectedClient();
+        await using ServiceProvider services = new ServiceCollection().AddMetrics().BuildServiceProvider();
+        await using MqttDataTargetPublisher publisher = CreatePublisher(client, services, DataQuality.Uncertain);
+
+        Result result = await publisher.PublishAsync(
+            [DataPoint with { Quality = DataQuality.Uncertain }, DataPoint with { Quality = DataQuality.Bad }],
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(["plant/line1"], PublishedTopics(client));
+    }
+
+    private static IMqttClient ConnectedClient()
+    {
+        IMqttClient client = Substitute.For<IMqttClient>();
+        client.IsConnected.Returns(true);
+        client
+            .PublishAsync(Arg.Any<MqttApplicationMessage>(), Arg.Any<CancellationToken>())
+            .Returns(new MqttClientPublishResult(null, MqttClientPublishReasonCode.Success, null, []));
+        return client;
+    }
+
+    private static string[] PublishedTopics(IMqttClient client) =>
+        [
+            .. client
+                .ReceivedCalls()
+                .Where(c => c.GetMethodInfo().Name == nameof(IMqttClient.PublishAsync))
+                .Select(c => ((MqttApplicationMessage)c.GetArguments()[0]!).Topic),
+        ];
+
+    private static MqttDataTargetPublisher CreatePublisher(
+        IMqttClient client,
+        IServiceProvider services,
+        DataQuality minimumQuality = DataQuality.Good,
+        IEnumerable<MqttTopicLevel>? rejectedTopicLevels = null
+    ) =>
+        new(
+            Target("mqtt://broker.local", minimumQuality, rejectedTopicLevels),
+            client,
+            new MqttMetrics(services.GetRequiredService<IMeterFactory>()),
+            TimeProvider.System,
+            NullLogger<MqttDataTargetPublisher>.Instance
+        );
+
+    private static MqttDataTarget Target(
+        string brokerUrl,
+        DataQuality minimumQuality = DataQuality.Good,
+        IEnumerable<MqttTopicLevel>? rejectedTopicLevels = null
+    ) =>
         MqttDataTarget.Create("Broker", MqttDataTargetConfiguration.Create(
             new Uri(brokerUrl),
-            [MqttTopicLevel.Literal("plant"), MqttTopicLevel.Literal("line1")]
+            [MqttTopicLevel.Literal("plant"), MqttTopicLevel.Literal("line1")],
+            minimumQuality,
+            rejectedTopicLevels
         ));
 }
 

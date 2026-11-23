@@ -1,5 +1,6 @@
 using AndRod.Solutions.Application.DataPoints;
 using AndRod.Solutions.Application.DataSources;
+using AndRod.Solutions.Domain.DataPoints;
 using AndRod.Solutions.Infrastructure.OpcUa.IntegrationTests.Client;
 using AndRod.Solutions.Infrastructure.OpcUa.IntegrationTests.Server;
 using Ardalis.Result;

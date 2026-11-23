@@ -1,5 +1,6 @@
 using System.Diagnostics.Metrics;
 using System.Runtime.CompilerServices;
+using AndRod.Solutions.Base.Telemetry;
 
 namespace AndRod.Solutions.Infrastructure.Mqtt;
 
@@ -17,16 +18,7 @@ internal sealed class MqttMetrics
 
     public const string TAG_TARGET_ID = "androd.data_target.id";
 
-    /// <summary>Why data points were not published; the OpenTelemetry semantic convention <c>error.type</c>.</summary>
-    public const string TAG_ERROR_TYPE = "error.type";
-
     public const string ERROR_NOT_CONNECTED = "not_connected";
-
-    /// <summary>Bucket boundaries in seconds; the SDK's default buckets are meant for milliseconds.</summary>
-    private static readonly InstrumentAdvice<double> DurationAdvice = new()
-    {
-        HistogramBucketBoundaries = [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60],
-    };
 
     private readonly Counter<long> _published;
     private readonly Counter<long> _failed;
@@ -39,7 +31,7 @@ internal sealed class MqttMetrics
     /// The live publishers, for <c>androd.mqtt.connections</c>. Weak, so a publisher that is never disposed (and so
     /// never untracked) is still collected instead of being kept alive by this singleton.
     /// </summary>
-    private readonly ConditionalWeakTable<MqttDataTargetPublisher, string> _publishers = new();
+    private readonly ConditionalWeakTable<MqttDataTargetPublisher, string> _publishers = [];
 
     public MqttMetrics(IMeterFactory meterFactory)
     {
@@ -67,21 +59,21 @@ internal sealed class MqttMetrics
             "s",
             "How long publishing one message took, until the broker acknowledged it.",
             tags: null,
-            DurationAdvice
+            MetricConventions.DurationAdvice
         );
         _latency = meter.CreateHistogram(
             "androd.mqtt.datapoint.latency",
             "s",
             "From receiving a data point from its source until the broker acknowledged it: the latency added by this system.",
             tags: null,
-            DurationAdvice
+            MetricConventions.DurationAdvice
         );
         _age = meter.CreateHistogram(
             "androd.mqtt.datapoint.age",
             "s",
             "From the source timestamp of a data point until the broker acknowledged it. Includes any clock difference between the source and this system.",
             tags: null,
-            DurationAdvice
+            MetricConventions.DurationAdvice
         );
         meter.CreateObservableUpDownCounter(
             "androd.mqtt.connections",
@@ -92,7 +84,8 @@ internal sealed class MqttMetrics
     }
 
     /// <summary>Counts <paramref name="publisher"/> in <c>androd.mqtt.connections</c> until <see cref="Untrack"/>.</summary>
-    public void Track(MqttDataTargetPublisher publisher, string targetId) => _publishers.AddOrUpdate(publisher, targetId);
+    public void Track(MqttDataTargetPublisher publisher, string targetId) =>
+        _publishers.AddOrUpdate(publisher, targetId);
 
     public void Untrack(MqttDataTargetPublisher publisher) => _publishers.Remove(publisher);
 
@@ -111,23 +104,12 @@ internal sealed class MqttMetrics
     {
         if (count > 0)
         {
-            _failed.Add(count, new(TAG_TARGET_ID, targetId), new(TAG_ERROR_TYPE, errorType));
+            _failed.Add(count, new(TAG_TARGET_ID, targetId), new(MetricConventions.TAG_ERROR_TYPE, errorType));
         }
     }
 
-    public void RecordReconnect(string targetId, string? errorType)
-    {
-        KeyValuePair<string, object?> target = new(TAG_TARGET_ID, targetId);
-
-        if (errorType is null)
-        {
-            _reconnects.Add(1, target);
-        }
-        else
-        {
-            _reconnects.Add(1, target, new(TAG_ERROR_TYPE, errorType));
-        }
-    }
+    public void RecordReconnect(string targetId, string? errorType) =>
+        _reconnects.AddWithErrorType(1, new(TAG_TARGET_ID, targetId), errorType);
 
     /// <summary>Per target: more than one publisher can exist for a target while one replaces another.</summary>
     private IEnumerable<Measurement<int>> ObserveConnections()
