@@ -19,6 +19,7 @@
     <Project Path="test/AndRod.Solutions.Infrastructure.Mqtt.Tests/AndRod.Solutions.Infrastructure.Mqtt.Tests.csproj" />
     <Project Path="test/AndRod.Solutions.Infrastructure.OpcUa.IntegrationTests/AndRod.Solutions.Infrastructure.OpcUa.IntegrationTests.csproj" />
     <Project Path="test/AndRod.Solutions.Infrastructure.OpcUa.Tests/AndRod.Solutions.Infrastructure.OpcUa.Tests.csproj" />
+    <Project Path="test/AndRod.Solutions.Infrastructure.S7Plus.IntegrationTests/AndRod.Solutions.Infrastructure.S7Plus.IntegrationTests.csproj" />
     <Project Path="test/AndRod.Solutions.Infrastructure.S7Plus.Tests/AndRod.Solutions.Infrastructure.S7Plus.Tests.csproj" />
     <Project Path="test/AndRod.Solutions.Infrastructure.Tests/AndRod.Solutions.Infrastructure.Tests.csproj" />
   </Folder>
