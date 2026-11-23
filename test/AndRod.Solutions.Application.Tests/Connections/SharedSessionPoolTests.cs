@@ -1,7 +1,7 @@
-using AndRod.Solutions.Infrastructure.OpcUa.Sessions;
+using AndRod.Solutions.Application.Connections;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace AndRod.Solutions.Infrastructure.OpcUa.Tests.Sessions;
+namespace AndRod.Solutions.Application.Tests.Connections;
 
 public class SharedSessionPoolTests
 {

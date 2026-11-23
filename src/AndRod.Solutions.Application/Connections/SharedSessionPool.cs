@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 
-namespace AndRod.Solutions.Infrastructure.OpcUa.Sessions;
+namespace AndRod.Solutions.Application.Connections;
 
 /// <summary>
 /// Shares one session per key between any number of users and closes it when the last user releases it.
@@ -29,7 +29,7 @@ namespace AndRod.Solutions.Infrastructure.OpcUa.Sessions;
 /// Generic over the session type so the sharing logic can be tested without an OPC UA server.
 /// </para>
 /// </remarks>
-internal sealed class SharedSessionPool<TKey, TSession> : IAsyncDisposable
+public sealed class SharedSessionPool<TKey, TSession> : IAsyncDisposable
     where TKey : notnull
     where TSession : class
 {

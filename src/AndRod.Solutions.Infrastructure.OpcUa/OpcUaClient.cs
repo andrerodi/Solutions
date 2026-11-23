@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
+using AndRod.Solutions.Application.Connections;
 using AndRod.Solutions.Infrastructure.OpcUa.Sessions;
 using Microsoft.Extensions.Logging;
 using Opc.Ua;
