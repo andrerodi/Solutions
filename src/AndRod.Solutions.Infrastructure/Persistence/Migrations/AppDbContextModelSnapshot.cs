@@ -225,6 +225,13 @@ namespace AndRod.Solutions.Infrastructure.Persistence.Migrations
                     b.HasDiscriminator().HasValue("OpcUa");
                 });
 
+            modelBuilder.Entity("AndRod.Solutions.Domain.DataSources.S7Plus.S7PlusDataSource", b =>
+                {
+                    b.HasBaseType("AndRod.Solutions.Domain.DataSources.DataSource");
+
+                    b.HasDiscriminator().HasValue("S7Plus");
+                });
+
             modelBuilder.Entity("AndRod.Solutions.Domain.DataSources.OpcUa.OpcUaDataSourceConfiguration", b =>
                 {
                     b.HasBaseType("AndRod.Solutions.Domain.DataSources.DataSourceConfiguration");
@@ -235,7 +242,9 @@ namespace AndRod.Solutions.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Password")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("Password");
 
                     b.Property<string>("SecurityPolicy")
                         .IsRequired()
@@ -243,9 +252,44 @@ namespace AndRod.Solutions.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("UserName")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("UserName");
 
                     b.HasDiscriminator().HasValue("OpcUa");
+                });
+
+            modelBuilder.Entity("AndRod.Solutions.Domain.DataSources.S7Plus.S7PlusDataSourceConfiguration", b =>
+                {
+                    b.HasBaseType("AndRod.Solutions.Domain.DataSources.DataSourceConfiguration");
+
+                    b.Property<string>("Host")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<TimeSpan>("MaxPollInterval")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Password")
+                        .IsRequired()
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("Password");
+
+                    b.Property<TimeSpan>("PollInterval")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SecurityMode")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserName")
+                        .IsRequired()
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("UserName");
+
+                    b.HasDiscriminator().HasValue("S7Plus");
                 });
 
             modelBuilder.Entity("AndRod.Solutions.Domain.DataSources.OpcUa.OpcUaDataSourceVariable", b =>
@@ -253,6 +297,13 @@ namespace AndRod.Solutions.Infrastructure.Persistence.Migrations
                     b.HasBaseType("AndRod.Solutions.Domain.DataSources.DataSourceVariable");
 
                     b.HasDiscriminator().HasValue("OpcUa");
+                });
+
+            modelBuilder.Entity("AndRod.Solutions.Domain.DataSources.S7Plus.S7PlusDataSourceVariable", b =>
+                {
+                    b.HasBaseType("AndRod.Solutions.Domain.DataSources.DataSourceVariable");
+
+                    b.HasDiscriminator().HasValue("S7Plus");
                 });
 
             modelBuilder.Entity("AndRod.Solutions.Domain.DataTargets.Mqtt.MqttDataTarget", b =>

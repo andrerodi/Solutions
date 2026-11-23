@@ -1,5 +1,6 @@
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
+using AndRod.Solutions.Domain.DataSources.S7Plus;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -21,6 +22,9 @@ internal sealed class DataSourceVariableEntityConfiguration
             .HasIndex(DataSourceEntityConfiguration.DATA_SOURCE_ID, nameof(DataSourceVariable.Path))
             .IsUnique();
 
-        builder.HasDiscriminator<string>("EndpointType").HasValue<OpcUaDataSourceVariable>("OpcUa");
+        builder
+            .HasDiscriminator<string>("EndpointType")
+            .HasValue<OpcUaDataSourceVariable>("OpcUa")
+            .HasValue<S7PlusDataSourceVariable>("S7Plus");
     }
 }

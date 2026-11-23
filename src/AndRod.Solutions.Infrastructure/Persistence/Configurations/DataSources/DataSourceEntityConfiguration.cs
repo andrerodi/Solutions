@@ -1,5 +1,6 @@
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
+using AndRod.Solutions.Domain.DataSources.S7Plus;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -20,7 +21,10 @@ internal sealed class DataSourceEntityConfiguration : IEntityTypeConfiguration<D
         builder.Property(x => x.Name).HasMaxLength(100).IsRequired();
         builder.HasIndex(x => x.Name).IsUnique();
 
-        builder.HasDiscriminator<string>("SourceType").HasValue<OpcUaDataSource>("OpcUa");
+        builder
+            .HasDiscriminator<string>("SourceType")
+            .HasValue<OpcUaDataSource>("OpcUa")
+            .HasValue<S7PlusDataSource>("S7Plus");
 
         // Child entities of the aggregate: always loaded and deleted together with the root.
         builder
@@ -53,5 +57,15 @@ internal sealed class OpcUaDataSourceEntityConfiguration
     {
         // Typed convenience view over the base VariableEndpoints collection.
         builder.Ignore(x => x.OpcUaVariableEndpoints);
+    }
+}
+
+internal sealed class S7PlusDataSourceEntityConfiguration
+    : IEntityTypeConfiguration<S7PlusDataSource>
+{
+    public void Configure(EntityTypeBuilder<S7PlusDataSource> builder)
+    {
+        // Typed convenience view over the base VariableEndpoints collection.
+        builder.Ignore(x => x.S7PlusVariableEndpoints);
     }
 }

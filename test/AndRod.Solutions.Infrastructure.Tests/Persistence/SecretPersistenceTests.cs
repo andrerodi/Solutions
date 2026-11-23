@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
+using AndRod.Solutions.Domain.DataSources.S7Plus;
 using AndRod.Solutions.Infrastructure.Persistence;
 using AndRod.Solutions.Infrastructure.Persistence.Secrets;
 using Microsoft.AspNetCore.DataProtection;
@@ -67,6 +68,33 @@ public sealed class SecretPersistenceTests : IDisposable
     public async Task Password_IsStoredEncrypted()
     {
         await SaveAsync(NewSource(Secret.Create(PASSWORD).Value));
+
+        string stored = await ReadRawPasswordColumnAsync();
+
+        Assert.NotEmpty(stored);
+        Assert.DoesNotContain(PASSWORD, stored);
+        Assert.Equal(PASSWORD, SqliteDb.DataProtection.CreateProtector(SecretValueConverter.PURPOSE).Unprotect(stored));
+    }
+
+    [Fact]
+    public async Task S7PlusPassword_IsEncryptedAtRest()
+    {
+        S7PlusDataSource source = S7PlusDataSource.Create(
+            "PLC 1",
+            S7PlusDataSourceConfiguration.Create(
+                "plc-02.local",
+                S7PlusSecurityMode.Tls,
+                "operator",
+                Secret.Create(PASSWORD).Value,
+                TimeSpan.FromSeconds(1),
+                TimeSpan.FromSeconds(2)
+            )
+        );
+        await using (AppDbContext save = _db.CreateContext())
+        {
+            save.DataSources.Add(source);
+            await save.SaveChangesAsync(Ct);
+        }
 
         string stored = await ReadRawPasswordColumnAsync();
 
