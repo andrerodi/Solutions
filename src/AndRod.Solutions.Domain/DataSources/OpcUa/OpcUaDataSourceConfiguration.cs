@@ -95,10 +95,10 @@ public sealed class OpcUaDataSourceConfiguration : DataSourceConfiguration
 /// Validator for the <see cref="OpcUaDataSourceConfiguration"/> class,
 /// ensuring that its properties meet the defined validation rules specific to OPC UA endpoint sources.
 /// </summary>
-internal sealed class OpcUaEndpointSourceConfigurationValidator
+internal sealed class OpcUaDataSourceConfigurationValidator
     : AbstractValidator<OpcUaDataSourceConfiguration>
 {
-    public OpcUaEndpointSourceConfigurationValidator(
+    public OpcUaDataSourceConfigurationValidator(
         IValidator<DataSourceConfiguration> endpointSourceConfigurationValidator
     )
     {

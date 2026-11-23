@@ -1,9 +1,8 @@
 using Ardalis.Result;
-using MudBlazor;
 
 namespace AndRod.Solutions.Web.Setup;
 
-/// <summary>How the setup page shows failed results and opens its dialogs.</summary>
+/// <summary>How the pages show failed results.</summary>
 public static class ResultMessages
 {
     /// <summary>The messages to show for a failed result, one per error.</summary>
@@ -17,15 +16,4 @@ public static class ResultMessages
 
         return distinct.Length > 0 ? distinct : [$"The request failed ({result.Status})."];
     }
-
-    /// <summary>The options of the create and edit dialogs.</summary>
-    public static DialogOptions DialogOptions(MaxWidth maxWidth = MaxWidth.Small) =>
-        new()
-        {
-            MaxWidth = maxWidth,
-            FullWidth = true,
-            CloseButton = true,
-            CloseOnEscapeKey = true,
-            BackdropClick = false,
-        };
 }

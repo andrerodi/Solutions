@@ -67,13 +67,8 @@
     private async Task EditAsync(RouteId? id)
     {
         DialogParameters<RouteDialog> parameters = new() { { x => x.Id, id } };
-        IDialogReference dialog = await DialogService.ShowAsync<RouteDialog>(
-            id is null ? "New route" : "Edit route",
-            parameters,
-            ResultMessages.DialogOptions()
-        );
 
-        if (await dialog.Result is { Canceled: false })
+        if (await DialogService.ShowAndWaitAsync(id is null ? "New route" : "Edit route", parameters))
         {
             await LoadAsync();
         }
@@ -81,19 +76,13 @@
 
     private async Task DeleteAsync(RouteSummary route)
     {
-        DialogParameters<ConfirmDeleteDialog> parameters = new()
-        {
-            { x => x.What, "route" },
-            { x => x.Name, route.Name },
-            { x => x.Delete, () => Mediator.SendAsync(new DeleteRouteCommand(route.Id)) },
-        };
-        IDialogReference dialog = await DialogService.ShowAsync<ConfirmDeleteDialog>(
-            "Delete route",
-            parameters,
-            ResultMessages.DialogOptions(MaxWidth.ExtraSmall)
+        bool deleted = await DialogService.ConfirmDeleteAsync(
+            "route",
+            route.Name,
+            () => Mediator.SendAsync(new DeleteRouteCommand(route.Id))
         );
 
-        if (await dialog.Result is { Canceled: false })
+        if (deleted)
         {
             await LoadAsync();
         }

@@ -29,14 +29,6 @@ internal sealed class RemoveDataSourceVariableCommandHandler(IAppDbContext db)
 
         source.RemoveVariableEndpoint(variable);
 
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-            return Result.Success();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return Result.Conflict(SaveChangesExtensions.CHANGED_CONCURRENTLY);
-        }
+        return await db.SaveAsync(cancellationToken);
     }
 }

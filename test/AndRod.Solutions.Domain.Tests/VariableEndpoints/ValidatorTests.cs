@@ -175,9 +175,9 @@ public class EndpointSourceValidatorTests
     }
 }
 
-public class OpcUaEndpointSourceConfigurationValidatorTests
+public class OpcUaDataSourceConfigurationValidatorTests
 {
-    private readonly OpcUaEndpointSourceConfigurationValidator _validator = new(
+    private readonly OpcUaDataSourceConfigurationValidator _validator = new(
         new InlineValidator<DataSourceConfiguration>()
     );
 
@@ -233,7 +233,7 @@ public class OpcUaEndpointSourceValidatorTests
 {
     private readonly OpcUaDataSourceValidator _validator = new(
         new DataSourceValidator(new InlineValidator<IAggregateRoot>()),
-        new OpcUaEndpointSourceConfigurationValidator(new InlineValidator<DataSourceConfiguration>())
+        new OpcUaDataSourceConfigurationValidator(new InlineValidator<DataSourceConfiguration>())
     );
 
     [Fact]

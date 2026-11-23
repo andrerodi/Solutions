@@ -2,50 +2,28 @@
 @using AndRod.Solutions.Application.DataTargets.GetRabbitMqDataTarget
 @using AndRod.Solutions.Application.DataTargets.UpdateRabbitMqDataTarget
 @using AndRod.Solutions.Domain.DataTargets
+@inherits EditDialogBase
 @inject ScopedMediator Mediator
 
 @* Creates or edits a RabbitMQ data target. *@
 
-<MudDialog>
-    <DialogContent>
-        @if (_loading)
-        {
-            <MudProgressLinear Indeterminate Color="Color.Primary" />
-        }
-        else
-        {
-            <ErrorList Messages="_errors" />
-            <MudStack Spacing="3">
-                <MudTextField @bind-Value="_name" Label="Name" Required Immediate />
-                <MudTextField @bind-Value="_brokerUrl" Label="Broker URL" Required Immediate
-                              Placeholder="amqp://broker:5672/vhost" HelperText="amqp:// or amqps:// (TLS)" />
-                <MudTextField @bind-Value="_exchange" Label="Exchange" Immediate
-                              HelperText="Leave empty for the default exchange" />
-                <MudTextField @bind-Value="_routingKey" Label="Routing key" Required Immediate
-                              Placeholder="plant.{sourceName}.{variableName}"
-                              HelperText="@($"Placeholders: {string.Join(", ", TopicTemplate.KnownPlaceholders.Select(p => $"{{{p}}}"))}")" />
-            </MudStack>
-        }
-    </DialogContent>
-    <DialogActions>
-        <MudButton OnClick="Cancel">Cancel</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_loading || _saving" OnClick="SaveAsync">
-            @(_saving ? "Saving…" : "Save")
-        </MudButton>
-    </DialogActions>
-</MudDialog>
+<EditDialogFrame Loading="IsLoading" Saving="IsSaving" Errors="Errors" OnSave="SaveAsync">
+    <MudStack Spacing="3">
+        <MudTextField @bind-Value="_name" Label="Name" Required Immediate />
+        <MudTextField @bind-Value="_brokerUrl" Label="Broker URL" Required Immediate
+                      Placeholder="amqp://broker:5672/vhost" HelperText="amqp:// or amqps:// (TLS)" />
+        <MudTextField @bind-Value="_exchange" Label="Exchange" Immediate
+                      HelperText="Leave empty for the default exchange" />
+        <MudTextField @bind-Value="_routingKey" Label="Routing key" Required Immediate
+                      Placeholder="plant.{sourceName}.{variableName}"
+                      HelperText="@($"Placeholders: {string.Join(", ", TopicTemplate.KnownPlaceholders.Select(p => $"{{{p}}}"))}")" />
+    </MudStack>
+</EditDialogFrame>
 
 @code {
-    [CascadingParameter]
-    private IMudDialogInstance MudDialog { get; set; } = default!;
-
     /// <summary>The data target to edit; <c>null</c> to create one.</summary>
     [Parameter]
     public DataTargetId? Id { get; set; }
-
-    private bool _loading = true;
-    private bool _saving;
-    private IReadOnlyList<string>? _errors;
 
     private long _version;
     private string _name = "";
@@ -70,39 +48,25 @@
             }
             else
             {
-                _errors = ResultMessages.Of(details);
+                Errors = ResultMessages.Of(details);
             }
         }
 
-        _loading = false;
+        IsLoading = false;
     }
 
-    private async Task SaveAsync()
-    {
-        _saving = true;
-        _errors = null;
-
-        try
+    private Task SaveAsync() =>
+        SaveAndCloseAsync(async () =>
         {
-            Ardalis.Result.IResult saved = Id is { } id
-                ? await Mediator.SendAsync(
-                    new UpdateRabbitMqDataTargetCommand(id, _version, _name, _brokerUrl, _exchange, _routingKey)
-                )
-                : await Mediator.SendAsync(new CreateRabbitMqDataTargetCommand(_name, _brokerUrl, _exchange, _routingKey));
-
-            if (saved.Status == ResultStatus.Ok)
+            if (Id is { } id)
             {
-                MudDialog.Close(DialogResult.Ok(true));
-                return;
+                return await Mediator.SendAsync(
+                    new UpdateRabbitMqDataTargetCommand(id, _version, _name, _brokerUrl, _exchange, _routingKey)
+                );
             }
 
-            _errors = ResultMessages.Of(saved);
-        }
-        finally
-        {
-            _saving = false;
-        }
-    }
-
-    private void Cancel() => MudDialog.Cancel();
+            return await Mediator.SendAsync(
+                new CreateRabbitMqDataTargetCommand(_name, _brokerUrl, _exchange, _routingKey)
+            );
+        });
 }

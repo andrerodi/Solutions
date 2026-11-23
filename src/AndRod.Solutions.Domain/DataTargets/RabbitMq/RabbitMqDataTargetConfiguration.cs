@@ -14,6 +14,9 @@ public sealed class RabbitMqDataTargetConfiguration : DataTargetConfiguration
     /// <summary>URI scheme for TLS-secured AMQP connections.</summary>
     public const string UriSchemeAmqps = "amqps";
 
+    /// <summary>The schemes a broker URL may use.</summary>
+    public static IReadOnlyList<string> UriSchemes { get; } = [UriSchemeAmqp, UriSchemeAmqps];
+
     /// <summary>Name of RabbitMQ's default (nameless, direct) exchange.</summary>
     public const string DefaultExchange = "";
 
@@ -98,19 +101,7 @@ internal sealed class RabbitMqDataTargetConfigurationValidator
     {
         Include(dataTargetConfigurationValidator);
 
-        RuleFor(x => x.BrokerUrl)
-            .NotNull()
-            .WithMessage("Broker URL must not be null.")
-            .Must(uri =>
-                uri is not null
-                && uri.IsAbsoluteUri
-                && uri.Scheme
-                    is RabbitMqDataTargetConfiguration.UriSchemeAmqp
-                        or RabbitMqDataTargetConfiguration.UriSchemeAmqps
-            )
-            .WithMessage(
-                $"Broker URL must use the '{RabbitMqDataTargetConfiguration.UriSchemeAmqp}' or '{RabbitMqDataTargetConfiguration.UriSchemeAmqps}' scheme."
-            );
+        RuleFor(x => x.BrokerUrl).MustBeBrokerUrl(RabbitMqDataTargetConfiguration.UriSchemes);
 
         RuleFor(x => x.Exchange)
             .NotNull()

@@ -7,8 +7,7 @@ using Vogen;
 namespace AndRod.Solutions.Domain.DataTargets;
 
 [ValueObject<Guid>(conversions: Conversions.SystemTextJson)]
-public readonly partial struct DataTargetConfigurationId
-    : IStronglyTypedId<DataTargetConfigurationId, Guid>
+public readonly partial struct DataTargetConfigurationId : IStronglyTypedId<DataTargetConfigurationId, Guid>
 {
     public static DataTargetConfigurationId New() => From(Guid.CreateVersion7());
 
@@ -62,8 +61,19 @@ internal sealed class DataTargetConfigurationValidator : AbstractValidator<DataT
     {
         Include(entityValidator);
 
-        RuleFor(x => x.MinimumQuality)
-            .IsInEnum()
-            .WithMessage("Minimum quality '{PropertyValue}' is unknown.");
+        RuleFor(x => x.MinimumQuality).IsInEnum().WithMessage("Minimum quality '{PropertyValue}' is unknown.");
     }
+}
+
+internal static class BrokerUrlValidation
+{
+    /// <summary>The broker URL must be set, absolute and use one of <paramref name="schemes"/>.</summary>
+    public static IRuleBuilderOptions<T, Uri> MustBeBrokerUrl<T>(
+        this IRuleBuilder<T, Uri> rule,
+        IReadOnlyList<string> schemes
+    ) =>
+        rule.NotNull()
+            .WithMessage("Broker URL must not be null.")
+            .Must(uri => uri is not null && uri.IsAbsoluteUri && schemes.Contains(uri.Scheme))
+            .WithMessage($"Broker URL must use the {string.Join(" or ", schemes.Select(s => $"'{s}'"))} scheme.");
 }

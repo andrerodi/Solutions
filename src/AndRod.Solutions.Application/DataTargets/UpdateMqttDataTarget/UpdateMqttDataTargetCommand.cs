@@ -24,8 +24,7 @@ internal sealed class UpdateMqttDataTargetCommandValidator : AbstractValidator<U
     public UpdateMqttDataTargetCommandValidator()
     {
         RuleFor(x => x.Name).NotEmpty().WithMessage("Name is required.");
-        RuleFor(x => x.BrokerUrl)
-            .MustBeBrokerUrl(MqttDataTargetConfiguration.UriSchemeMqtt, MqttDataTargetConfiguration.UriSchemeMqtts);
+        RuleFor(x => x.BrokerUrl).MustBeBrokerUrl(MqttDataTargetConfiguration.UriSchemes);
         RuleFor(x => x.TopicLevels).NotNull().WithMessage("Topic must have at least one level.");
         RuleFor(x => x.MinimumQuality).IsInEnum().WithMessage("Minimum quality '{PropertyValue}' is unknown.");
     }

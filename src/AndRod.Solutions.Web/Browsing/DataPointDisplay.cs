@@ -1,7 +1,7 @@
 using System.Text.Json;
 using AndRod.Solutions.Application.DataPoints;
 using AndRod.Solutions.Domain.DataPoints;
-using Ardalis.Result;
+using AndRod.Solutions.Web.Setup;
 using MudBlazor;
 
 namespace AndRod.Solutions.Web.Browsing;
@@ -24,16 +24,14 @@ public static class DataPointDisplay
         {
             null => "<null>",
             string s => $"\"{s}\"",
-            // Structures and arrays: dictionaries, nested arrays and JSON elements.
             IFormattable formattable => formattable.ToString(null, null),
+            // Structures and arrays: dictionaries, nested arrays and JSON elements.
             _ => JsonSerializer.Serialize(value, IndentedJson),
         };
 
     public static string FormatTimestamp(DateTimeOffset timestamp) =>
         timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss.fff");
 
-    public static string Describe(Ardalis.Result.IResult result) =>
-        result.Status == ResultStatus.Invalid
-            ? string.Join("; ", result.ValidationErrors.Select(e => e.ErrorMessage))
-            : $"{result.Status}: {string.Join("; ", result.Errors)}";
+    /// <summary>Why <paramref name="result"/> failed, in one line; see <see cref="ResultMessages.Of"/>.</summary>
+    public static string Describe(Ardalis.Result.IResult result) => string.Join("; ", ResultMessages.Of(result));
 }

@@ -23,10 +23,7 @@ internal sealed class AggregateVersionInterceptor : SaveChangesInterceptor
 
     private AggregateVersionInterceptor() { }
 
-    public override InterceptionResult<int> SavingChanges(
-        DbContextEventData eventData,
-        InterceptionResult<int> result
-    )
+    public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
         BumpVersions(eventData.Context);
         return result;
@@ -52,28 +49,19 @@ internal sealed class AggregateVersionInterceptor : SaveChangesInterceptor
         context.ChangeTracker.DetectChanges();
         List<EntityEntry> tracked = [.. context.ChangeTracker.Entries()];
 
-        HashSet<EntityEntry> changedRoots = new(ReferenceEqualityComparer.Instance);
-
-        foreach (
-            EntityEntry entry in tracked.Where(e =>
-                e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted
-            )
-        )
-        {
-            if (FindAggregateRoot(entry, tracked) is { } root)
-            {
-                changedRoots.Add(root);
-            }
-        }
+        EntityEntry[] changedRoots =
+        [
+            .. tracked
+                .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+                .Select(e => FindAggregateRoot(e, tracked))
+                .OfType<EntityEntry>()
+                .Distinct<EntityEntry>(ReferenceEqualityComparer.Instance)
+                // New aggregates start at 0; deleted ones are still checked against their original version.
+                .Where(root => root.State is EntityState.Unchanged or EntityState.Modified),
+        ];
 
         foreach (EntityEntry root in changedRoots)
         {
-            // New aggregates start at 0; deleted ones are still checked against their original version.
-            if (root.State is not (EntityState.Unchanged or EntityState.Modified))
-            {
-                continue;
-            }
-
             PropertyEntry version = root.Property(nameof(IAggregateRoot.Version));
             version.CurrentValue = (long)version.OriginalValue! + 1;
         }
@@ -98,10 +86,7 @@ internal sealed class AggregateVersionInterceptor : SaveChangesInterceptor
         return null;
     }
 
-    private static EntityEntry? FindOwningPrincipal(
-        EntityEntry dependent,
-        List<EntityEntry> tracked
-    )
+    private static EntityEntry? FindOwningPrincipal(EntityEntry dependent, List<EntityEntry> tracked)
     {
         foreach (IForeignKey foreignKey in dependent.Metadata.GetForeignKeys())
         {

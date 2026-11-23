@@ -19,7 +19,7 @@ internal sealed class DataSourceConfigurationEntityConfiguration
     }
 }
 
-internal sealed class OpcUaEndpointSourceConfigurationEntityConfiguration
+internal sealed class OpcUaDataSourceConfigurationEntityConfiguration
     : IEntityTypeConfiguration<OpcUaDataSourceConfiguration>
 {
     public void Configure(EntityTypeBuilder<OpcUaDataSourceConfiguration> builder)

@@ -30,8 +30,13 @@ public sealed class AppDbContext(
     public DbSet<DataTarget> DataTargets => Set<DataTarget>();
     public DbSet<Route> Routes => Set<Route>();
 
+    /// <summary>
+    /// Declares which version the caller based its changes on, e.g. from a DTO. Saving then fails with
+    /// <see cref="DbUpdateConcurrencyException"/> if the stored aggregate has moved on, even if it was loaded fresh in
+    /// this request.
+    /// </summary>
     public void ExpectVersion(IAggregateRoot aggregate, long expectedVersion) =>
-        ConcurrencyExtensions.ExpectVersion(this, aggregate, expectedVersion);
+        Entry(aggregate).Property(nameof(IAggregateRoot.Version)).OriginalValue = expectedVersion;
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {

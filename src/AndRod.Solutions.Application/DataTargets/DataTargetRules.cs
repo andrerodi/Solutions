@@ -10,7 +10,7 @@ internal static class DataTargetRules
     /// <summary>The URL must be absolute and use one of <paramref name="schemes"/>.</summary>
     public static IRuleBuilderOptions<T, string> MustBeBrokerUrl<T>(
         this IRuleBuilder<T, string> rule,
-        params string[] schemes
+        IReadOnlyList<string> schemes
     ) =>
         rule.NotEmpty()
             .WithMessage("Broker URL is required.")

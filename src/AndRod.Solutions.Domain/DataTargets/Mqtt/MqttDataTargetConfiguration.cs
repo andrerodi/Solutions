@@ -11,6 +11,9 @@ public sealed class MqttDataTargetConfiguration : DataTargetConfiguration
     /// <summary>URI scheme for TLS-secured MQTT connections.</summary>
     public const string UriSchemeMqtts = "mqtts";
 
+    /// <summary>The schemes a broker URL may use.</summary>
+    public static IReadOnlyList<string> UriSchemes { get; } = [UriSchemeMqtt, UriSchemeMqtts];
+
 #pragma warning disable CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
     private MqttDataTargetConfiguration() { } // EF
 #pragma warning restore CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
@@ -94,9 +97,6 @@ public sealed class MqttDataTargetConfiguration : DataTargetConfiguration
     /// </summary>
     public IReadOnlyList<MqttTopicLevel> RejectedTopicLevels => _rejectedTopicLevels;
 
-    /// <summary>The rejected values' topic as written; empty if they are dropped. For display only.</summary>
-    public string RejectedTopicDisplay => string.Join(TopicLevelSeparator, _rejectedTopicLevels);
-
     /// <summary>Rejected values are published to <see cref="RejectedTopicLevels"/> if any are set.</summary>
     public override bool PublishesRejectedValues => _rejectedTopicLevels.Count > 0;
 
@@ -113,19 +113,7 @@ internal sealed class MqttDataTargetConfigurationValidator
     {
         Include(dataTargetConfigurationValidator);
 
-        RuleFor(x => x.BrokerUrl)
-            .NotNull()
-            .WithMessage("Broker URL must not be null.")
-            .Must(uri =>
-                uri is not null
-                && uri.IsAbsoluteUri
-                && uri.Scheme
-                    is MqttDataTargetConfiguration.UriSchemeMqtt
-                        or MqttDataTargetConfiguration.UriSchemeMqtts
-            )
-            .WithMessage(
-                $"Broker URL must use the '{MqttDataTargetConfiguration.UriSchemeMqtt}' or '{MqttDataTargetConfiguration.UriSchemeMqtts}' scheme."
-            );
+        RuleFor(x => x.BrokerUrl).MustBeBrokerUrl(MqttDataTargetConfiguration.UriSchemes);
 
         RuleFor(x => x.TopicLevels).NotEmpty().WithMessage("Topic must have at least one level.");
 

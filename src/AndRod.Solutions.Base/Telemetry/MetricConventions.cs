@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 
 namespace AndRod.Solutions.Base.Telemetry;
@@ -29,17 +30,7 @@ public static class MetricConventions
         TimeSpan duration,
         KeyValuePair<string, object?> tag,
         string? errorType
-    )
-    {
-        if (errorType is null)
-        {
-            histogram.Record(duration.TotalSeconds, tag);
-        }
-        else
-        {
-            histogram.Record(duration.TotalSeconds, tag, new(TAG_ERROR_TYPE, errorType));
-        }
-    }
+    ) => histogram.Record(duration.TotalSeconds, Tags(tag, errorType));
 
     /// <summary>
     /// Adds <paramref name="delta"/>, tagged with <paramref name="tag"/> and, if the operation failed, with
@@ -51,15 +42,17 @@ public static class MetricConventions
         long delta,
         KeyValuePair<string, object?> tag,
         string? errorType
-    )
+    ) => counter.Add(delta, Tags(tag, errorType));
+
+    private static TagList Tags(KeyValuePair<string, object?> tag, string? errorType)
     {
-        if (errorType is null)
+        TagList tags = new() { tag };
+
+        if (errorType is not null)
         {
-            counter.Add(delta, tag);
+            tags.Add(TAG_ERROR_TYPE, errorType);
         }
-        else
-        {
-            counter.Add(delta, tag, new(TAG_ERROR_TYPE, errorType));
-        }
+
+        return tags;
     }
 }

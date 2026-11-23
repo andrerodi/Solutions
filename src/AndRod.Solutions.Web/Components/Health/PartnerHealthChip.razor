@@ -1,6 +1,3 @@
-@using AndRod.Solutions.Application.Health
-@using Microsoft.Extensions.Diagnostics.HealthChecks
-
 @* The latest health check result of a data source or data target, with the details in a tooltip. *@
 
 <MudTooltip>
@@ -21,8 +18,8 @@
         }
     </TooltipContent>
     <ChildContent>
-        <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="ChipColor" Icon="@ChipIcon">
-            @ChipText
+        <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="Look.Color" Icon="@Look.Icon">
+            @Look.Text
         </MudChip>
     </ChildContent>
 </MudTooltip>
@@ -32,30 +29,12 @@
     [Parameter]
     public PartnerHealth? Health { get; set; }
 
-    private Color ChipColor =>
+    private (Color Color, string Icon, string Text) Look =>
         Health?.Status switch
         {
-            HealthStatus.Healthy => Color.Success,
-            HealthStatus.Degraded => Color.Warning,
-            HealthStatus.Unhealthy => Color.Error,
-            _ => Color.Default,
-        };
-
-    private string ChipIcon =>
-        Health?.Status switch
-        {
-            HealthStatus.Healthy => Icons.Material.Filled.CheckCircle,
-            HealthStatus.Degraded => Icons.Material.Filled.Warning,
-            HealthStatus.Unhealthy => Icons.Material.Filled.Error,
-            _ => Icons.Material.Filled.HourglassEmpty,
-        };
-
-    private string ChipText =>
-        Health?.Status switch
-        {
-            HealthStatus.Healthy => "Available",
-            HealthStatus.Degraded => "Degraded",
-            HealthStatus.Unhealthy => "Unavailable",
-            _ => "Unknown",
+            HealthStatus.Healthy => (Color.Success, Icons.Material.Filled.CheckCircle, "Available"),
+            HealthStatus.Degraded => (Color.Warning, Icons.Material.Filled.Warning, "Degraded"),
+            HealthStatus.Unhealthy => (Color.Error, Icons.Material.Filled.Error, "Unavailable"),
+            _ => (Color.Default, Icons.Material.Filled.HourglassEmpty, "Unknown"),
         };
 }

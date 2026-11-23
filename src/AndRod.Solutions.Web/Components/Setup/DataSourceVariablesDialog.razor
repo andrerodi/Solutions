@@ -30,7 +30,7 @@
                           Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 22rem"
                           OnKeyDown="AddManualOnEnterAsync" Immediate />
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-                       Disabled="string.IsNullOrWhiteSpace(_manualPath) || _busy" OnClick="AddManualAsync">
+                       Disabled="!CanAddManual" OnClick="AddManualAsync">
                 Add
             </MudButton>
         </MudStack>
@@ -90,11 +90,7 @@
 
         if (connection.IsSuccess)
         {
-            _addressSpace = new OpcUaAddressSpace(
-                ConnectorProvider,
-                connection,
-                connection.Value.EndpointUrl.ToString()
-            );
+            _addressSpace = new OpcUaAddressSpace(ConnectorProvider, connection.Value);
         }
 
         await LoadAsync();
@@ -116,12 +112,12 @@
 
     private Task AddAsync(DataSourceNode node) => AddPathAsync(node.Path, node.Name);
 
-    /// <summary>A node id entered by hand: no display name is known, the name is derived from the path.</summary>
-    private Task<bool> AddManualPathAsync(string path) => AddPathAsync(path, name: null);
+    private bool CanAddManual => !string.IsNullOrWhiteSpace(_manualPath) && !_busy;
 
     private async Task AddManualAsync()
     {
-        if (await AddManualPathAsync(_manualPath.Trim()))
+        // A node id entered by hand: no display name is known, the name is derived from the path.
+        if (await AddPathAsync(_manualPath.Trim(), name: null))
         {
             _manualPath = "";
         }
@@ -129,7 +125,7 @@
 
     private async Task AddManualOnEnterAsync(KeyboardEventArgs args)
     {
-        if (args.Key == "Enter" && !string.IsNullOrWhiteSpace(_manualPath) && !_busy)
+        if (args.Key == "Enter" && CanAddManual)
         {
             await AddManualAsync();
         }

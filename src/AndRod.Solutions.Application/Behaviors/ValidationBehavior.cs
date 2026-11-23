@@ -77,10 +77,8 @@ public sealed class ValidationBehavior<TMessage, TResponse>(IEnumerable<IValidat
                     && p == typeof(IEnumerable<ValidationError>)
                 );
 
-            Func<IEnumerable<ValidationError>, TResponse> factory =
-                invalid.CreateDelegate<Func<IEnumerable<ValidationError>, TResponse>>();
-
-            return errors => factory(errors);
+            // Assignable to a Func taking a List, since Func is contravariant in its parameter.
+            return invalid.CreateDelegate<Func<IEnumerable<ValidationError>, TResponse>>();
         }
     }
 }

@@ -44,15 +44,8 @@ internal sealed class AddDataSourceVariablesCommandHandler(
             return Result.Invalid(validation.AsErrors());
         }
 
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return Result.Conflict(SaveChangesExtensions.CHANGED_CONCURRENTLY);
-        }
+        Result saved = await db.SaveAsync(cancellationToken);
 
-        return added;
+        return saved.IsSuccess ? added : saved;
     }
 }

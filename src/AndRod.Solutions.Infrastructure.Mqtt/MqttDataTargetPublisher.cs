@@ -315,12 +315,8 @@ internal sealed class MqttDataTargetPublisher : IDataTargetPublisher
     {
         Uri brokerUrl = target.Configuration.BrokerUrl;
         bool useTls = brokerUrl.Scheme == MqttDataTargetConfiguration.UriSchemeMqtts;
-        int port =
-            brokerUrl.IsDefaultPort || brokerUrl.Port < 0
-                ? useTls
-                    ? DEFAULT_TLS_PORT
-                    : DEFAULT_PORT
-                : brokerUrl.Port;
+        int defaultPort = useTls ? DEFAULT_TLS_PORT : DEFAULT_PORT;
+        int port = brokerUrl.IsDefaultPort || brokerUrl.Port < 0 ? defaultPort : brokerUrl.Port;
 
         return new MqttClientOptionsBuilder()
             .WithTcpServer(brokerUrl.Host, port)

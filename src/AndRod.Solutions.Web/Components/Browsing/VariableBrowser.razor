@@ -1,13 +1,12 @@
 @implements IDisposable
 @using AndRod.Solutions.Application.DataPoints
 @using AndRod.Solutions.Application.DataSources
-@using Ardalis.Result
 
 @* Browses the address space of an OPC UA server, so the user can pick variables, e.g. to add them to a data source. *@
 
 <MudStack Row AlignItems="AlignItems.Center" Class="mb-2">
     <MudChip T="string" Icon="@Icons.Material.Filled.Lan" Variant="Variant.Outlined">
-        @(AddressSpace.EndpointUrl is { Length: > 0 } url ? url : "no endpoint configured")
+        @AddressSpace.EndpointUrl
     </MudChip>
     @if (_snapshot is not null && !_busy)
     {

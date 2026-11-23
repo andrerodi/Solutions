@@ -4,76 +4,54 @@
 @using AndRod.Solutions.Domain.DataPoints
 @using AndRod.Solutions.Domain.DataTargets
 @using AndRod.Solutions.Domain.DataTargets.Mqtt
+@inherits EditDialogBase
 @inject ScopedMediator Mediator
 
 @* Creates or edits an MQTT data target, including the levels its topics are composed of and the minimum quality. *@
 
-<MudDialog>
-    <DialogContent>
-        @if (_loading)
+<EditDialogFrame Loading="IsLoading" Saving="IsSaving" Errors="Errors" OnSave="SaveAsync">
+    <MudStack Spacing="3">
+        <MudTextField @bind-Value="_name" Label="Name" Required Immediate />
+        <MudTextField @bind-Value="_brokerUrl" Label="Broker URL" Required Immediate
+                      Placeholder="mqtt://broker:1883" HelperText="mqtt:// or mqtts:// (TLS)" />
+
+        <MudText Typo="Typo.subtitle1" Class="mt-2">Topic</MudText>
+        @LevelsEditor(_levels, allowEmpty: false)
+        <MudText Typo="Typo.body2">
+            Publishes to <code>@Preview(_levels)</code>
+        </MudText>
+
+        <MudText Typo="Typo.subtitle1" Class="mt-2">Quality</MudText>
+        <MudSelect T="DataQuality" @bind-Value="_minimumQuality" Label="Minimum quality" Dense
+                   Style="max-width: 20rem"
+                   HelperText="Values of a worse quality are not published to the topic above.">
+            <MudSelectItem Value="DataQuality.Good">Good only</MudSelectItem>
+            <MudSelectItem Value="DataQuality.Uncertain">Good and uncertain</MudSelectItem>
+            <MudSelectItem Value="DataQuality.Bad">All values</MudSelectItem>
+        </MudSelect>
+
+        @if (_minimumQuality != DataQuality.Bad)
         {
-            <MudProgressLinear Indeterminate Color="Color.Primary" />
-        }
-        else
-        {
-            <ErrorList Messages="_errors" />
-            <MudStack Spacing="3">
-                <MudTextField @bind-Value="_name" Label="Name" Required Immediate />
-                <MudTextField @bind-Value="_brokerUrl" Label="Broker URL" Required Immediate
-                              Placeholder="mqtt://broker:1883" HelperText="mqtt:// or mqtts:// (TLS)" />
-
-                <MudText Typo="Typo.subtitle1" Class="mt-2">Topic</MudText>
-                @LevelsEditor(_levels, allowEmpty: false)
-                <MudText Typo="Typo.body2">
-                    Publishes to <code>@Preview(_levels)</code>
-                </MudText>
-
-                <MudText Typo="Typo.subtitle1" Class="mt-2">Quality</MudText>
-                <MudSelect T="DataQuality" @bind-Value="_minimumQuality" Label="Minimum quality" Dense
-                           Style="max-width: 20rem"
-                           HelperText="Values of a worse quality are not published to the topic above.">
-                    <MudSelectItem Value="DataQuality.Good">Good only</MudSelectItem>
-                    <MudSelectItem Value="DataQuality.Uncertain">Good and uncertain</MudSelectItem>
-                    <MudSelectItem Value="DataQuality.Bad">All values</MudSelectItem>
-                </MudSelect>
-
-                @if (_minimumQuality != DataQuality.Bad)
+            <MudText Typo="Typo.subtitle2" Class="mt-2">Topic for rejected values</MudText>
+            @LevelsEditor(_rejectedLevels, allowEmpty: true)
+            <MudText Typo="Typo.body2">
+                @if (_rejectedLevels.Count == 0)
                 {
-                    <MudText Typo="Typo.subtitle2" Class="mt-2">Topic for rejected values</MudText>
-                    @LevelsEditor(_rejectedLevels, allowEmpty: true)
-                    <MudText Typo="Typo.body2">
-                        @if (_rejectedLevels.Count == 0)
-                        {
-                            <text>Rejected values are dropped.</text>
-                        }
-                        else
-                        {
-                            <text>Rejected values are published to <code>@Preview(_rejectedLevels)</code></text>
-                        }
-                    </MudText>
+                    <text>Rejected values are dropped.</text>
                 }
-            </MudStack>
+                else
+                {
+                    <text>Rejected values are published to <code>@Preview(_rejectedLevels)</code></text>
+                }
+            </MudText>
         }
-    </DialogContent>
-    <DialogActions>
-        <MudButton OnClick="Cancel">Cancel</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_loading || _saving" OnClick="SaveAsync">
-            @(_saving ? "Saving…" : "Save")
-        </MudButton>
-    </DialogActions>
-</MudDialog>
+    </MudStack>
+</EditDialogFrame>
 
 @code {
-    [CascadingParameter]
-    private IMudDialogInstance MudDialog { get; set; } = default!;
-
     /// <summary>The data target to edit; <c>null</c> to create one.</summary>
     [Parameter]
     public DataTargetId? Id { get; set; }
-
-    private bool _loading = true;
-    private bool _saving;
-    private IReadOnlyList<string>? _errors;
 
     private long _version;
     private string _name = "";
@@ -109,11 +87,11 @@
             }
             else
             {
-                _errors = ResultMessages.Of(details);
+                Errors = ResultMessages.Of(details);
             }
         }
 
-        _loading = false;
+        IsLoading = false;
     }
 
     /// <summary>The kinds as offered, the readable names first.</summary>
@@ -204,40 +182,22 @@
     private IReadOnlyList<MqttTopicLevel> RejectedLevels() =>
         _minimumQuality == DataQuality.Bad ? [] : ToLevels(_rejectedLevels);
 
-    private async Task SaveAsync()
-    {
-        _saving = true;
-        _errors = null;
-
-        try
+    private Task SaveAsync() =>
+        SaveAndCloseAsync(async () =>
         {
-            Ardalis.Result.IResult saved = Id is { } id
-                ? await Mediator.SendAsync(
+            if (Id is { } id)
+            {
+                return await Mediator.SendAsync(
                     new UpdateMqttDataTargetCommand(
                         id, _version, _name, _brokerUrl, ToLevels(_levels), _minimumQuality, RejectedLevels()
                     )
-                )
-                : await Mediator.SendAsync(
-                    new CreateMqttDataTargetCommand(
-                        _name, _brokerUrl, ToLevels(_levels), _minimumQuality, RejectedLevels()
-                    )
                 );
-
-            if (saved.Status == ResultStatus.Ok)
-            {
-                MudDialog.Close(DialogResult.Ok(true));
-                return;
             }
 
-            _errors = ResultMessages.Of(saved);
-        }
-        finally
-        {
-            _saving = false;
-        }
-    }
-
-    private void Cancel() => MudDialog.Cancel();
+            return await Mediator.SendAsync(
+                new CreateMqttDataTargetCommand(_name, _brokerUrl, ToLevels(_levels), _minimumQuality, RejectedLevels())
+            );
+        });
 
     private sealed class TopicLevelRow
     {

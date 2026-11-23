@@ -13,12 +13,10 @@ public sealed record AddressSpaceSnapshot(DataSourceBrowseResult Result, int Nod
 /// The last browse is kept, so opening the browser again does not browse a large address space again. The browse
 /// connection stays open until this is disposed.
 /// </remarks>
-/// <param name="configuration">The server and login, or why they are invalid.</param>
-/// <param name="endpointUrl">The endpoint to show, also if <paramref name="configuration"/> is invalid.</param>
+/// <param name="configuration">The server and login.</param>
 public sealed class OpcUaAddressSpace(
     DataSourceConnectorProvider connectorProvider,
-    Result<OpcUaDataSourceConfiguration> configuration,
-    string? endpointUrl
+    OpcUaDataSourceConfiguration configuration
 ) : IAsyncDisposable
 {
     /// <summary>
@@ -38,25 +36,15 @@ public sealed class OpcUaAddressSpace(
     private IDataSourceConnector? _browser;
 
     /// <summary>The endpoint, for display.</summary>
-    public string? EndpointUrl => endpointUrl;
+    public string EndpointUrl => configuration.EndpointUrl.ToString();
 
     /// <summary>The last successful browse, or <c>null</c> if there was none yet.</summary>
     public AddressSpaceSnapshot? Last { get; private set; }
-
-    /// <summary>The connection settings, or why they are invalid.</summary>
-    public Result<OpcUaDataSourceConfiguration> GetConfiguration() => configuration;
 
     /// <summary>Connects if needed and browses the whole address space.</summary>
     /// <returns>The address space, or why the server could not be reached or browsed.</returns>
     public async Task<Result<AddressSpaceSnapshot>> BrowseAsync(CancellationToken cancellationToken)
     {
-        Result<OpcUaDataSourceConfiguration> configuration = GetConfiguration();
-
-        if (!configuration.IsSuccess)
-        {
-            return Result.Invalid(configuration.ValidationErrors);
-        }
-
         using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken,
             _disposing.Token
@@ -64,7 +52,7 @@ public sealed class OpcUaAddressSpace(
 
         try
         {
-            return await BrowseCoreAsync(configuration.Value, linked.Token);
+            return await BrowseCoreAsync(linked.Token);
         }
         catch (OperationCanceledException)
             when (_disposing.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
@@ -73,10 +61,7 @@ public sealed class OpcUaAddressSpace(
         }
     }
 
-    private async Task<Result<AddressSpaceSnapshot>> BrowseCoreAsync(
-        OpcUaDataSourceConfiguration configuration,
-        CancellationToken cancellationToken
-    )
+    private async Task<Result<AddressSpaceSnapshot>> BrowseCoreAsync(CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken);
 
@@ -161,15 +146,8 @@ public sealed class OpcUaAddressSpace(
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        Result<OpcUaDataSourceConfiguration> configuration = GetConfiguration();
-
-        if (!configuration.IsSuccess)
-        {
-            return Result.Invalid(configuration.ValidationErrors);
-        }
-
         // As the application will: a data source whose only variable is the node.
-        OpcUaDataSource source = OpcUaDataSource.Create("Web reader", configuration.Value);
+        OpcUaDataSource source = OpcUaDataSource.Create("Web reader", configuration);
         source.AddVariableEndpoint(OpcUaDataSourceVariable.Create(node.Path, node.Name));
 
         Result<IDataSourceConnector> created = connectorProvider.Create(source);
@@ -184,7 +162,7 @@ public sealed class OpcUaAddressSpace(
 
         return connected.IsSuccess
             ? await reader.ReadAsync(cancellationToken)
-            : Result<IReadOnlyList<DataPoint>>.Unavailable([.. connected.Errors]);
+            : Result.Unavailable($"Could not connect: {DataPointDisplay.Describe(connected)}");
     }
 
     private static int CountNodes(IReadOnlyList<DataSourceNode> nodes) =>

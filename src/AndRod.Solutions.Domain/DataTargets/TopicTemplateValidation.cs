@@ -4,6 +4,12 @@ namespace AndRod.Solutions.Domain.DataTargets;
 
 internal static class TopicTemplateValidation
 {
+    /// <summary>The known placeholders as written, e.g. <c>{sourceId}, {path}</c>.</summary>
+    private static readonly string KnownPlaceholdersText = string.Join(
+        ", ",
+        TopicTemplate.KnownPlaceholders.Select(p => $"{{{p}}}")
+    );
+
     /// <summary>
     /// Fails if the template uses a placeholder that is not in <see cref="TopicTemplate.KnownPlaceholders"/>,
     /// or contains braces that do not form a placeholder (see <see cref="TopicTemplate.HasMalformedPlaceholders"/>).
@@ -38,15 +44,11 @@ internal static class TopicTemplateValidation
                 }
             )
             .WithMessage(
-                $"{displayName} contains unknown placeholder(s) {{Unknown}}. Known placeholders are: "
-                    + string.Join(", ", TopicTemplate.KnownPlaceholders.Select(p => $"{{{p}}}"))
-                    + "."
+                $"{displayName} contains unknown placeholder(s) {{Unknown}}. Known placeholders are: {KnownPlaceholdersText}."
             )
             .Must(template => template is null || !TopicTemplate.Parse(template).HasMalformedPlaceholders)
             .WithMessage(
-                $"{displayName} contains '{{' or '}}' that is not part of a placeholder. Placeholders are written as "
-                    + string.Join(", ", TopicTemplate.KnownPlaceholders.Select(p => $"{{{p}}}"))
-                    + "."
+                $"{displayName} contains '{{' or '}}' that is not part of a placeholder. Placeholders are written as {KnownPlaceholdersText}."
             );
     }
 }

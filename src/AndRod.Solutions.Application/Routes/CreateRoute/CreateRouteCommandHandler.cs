@@ -9,17 +9,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AndRod.Solutions.Application.Routes.CreateRoute;
 
-internal sealed class CreateRouteCommandHandler(IAppDbContext db, IValidator<Route> routeValidator)
+internal sealed class CreateRouteCommandHandler(IAppDbContext db, IValidator<Route> validator)
     : ICommandHandler<CreateRouteCommand, Result<RouteId>>
 {
-    public async ValueTask<Result<RouteId>> Handle(
-        CreateRouteCommand command,
-        CancellationToken cancellationToken
-    )
+    public async ValueTask<Result<RouteId>> Handle(CreateRouteCommand command, CancellationToken cancellationToken)
     {
-        if (await NameExistsAsync(command.Name, cancellationToken))
+        string name = command.Name.Trim();
+
+        if (await NameTakenAsync(name, cancellationToken))
         {
-            return NameConflict(command.Name);
+            return Result.Conflict(RouteReferences.NameConflictMessage(name));
         }
 
         Result references = await RouteReferences.CheckExistAsync(
@@ -31,12 +30,12 @@ internal sealed class CreateRouteCommandHandler(IAppDbContext db, IValidator<Rou
 
         if (!references.IsSuccess)
         {
-            return Result.NotFound([.. references.Errors]);
+            return references;
         }
 
-        Route route = Route.Create(command.Name, command.SourceId, command.TargetIds);
+        Route route = Route.Create(name, command.SourceId, command.TargetIds);
 
-        ValidationResult validation = await routeValidator.ValidateAsync(route, cancellationToken);
+        ValidationResult validation = await validator.ValidateAsync(route, cancellationToken);
 
         if (!validation.IsValid)
         {
@@ -44,29 +43,15 @@ internal sealed class CreateRouteCommandHandler(IAppDbContext db, IValidator<Rou
         }
 
         db.Routes.Add(route);
+        Result saved = await db.SaveUniquelyNamedAsync(
+            ct => NameTakenAsync(name, ct),
+            RouteReferences.NameConflictMessage(name),
+            cancellationToken
+        );
 
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException)
-        {
-            // A concurrent request may have created a route with the same name between the check above and
-            // the insert, so the unique index rejected ours. Checked again rather than by provider error code.
-            if (await NameExistsAsync(command.Name, CancellationToken.None))
-            {
-                return NameConflict(command.Name);
-            }
-
-            throw;
-        }
-
-        return Result.Success(route.Id);
+        return saved.IsSuccess ? route.Id : saved;
     }
 
-    private Task<bool> NameExistsAsync(string name, CancellationToken cancellationToken) =>
+    private Task<bool> NameTakenAsync(string name, CancellationToken cancellationToken) =>
         db.Routes.AnyAsync(r => r.Name == name, cancellationToken);
-
-    private static Result<RouteId> NameConflict(string name) =>
-        Result.Conflict(RouteReferences.NameConflictMessage(name));
 }

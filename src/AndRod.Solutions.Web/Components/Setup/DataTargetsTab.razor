@@ -1,7 +1,6 @@
 @using AndRod.Solutions.Application.DataTargets.DeleteDataTarget
 @using AndRod.Solutions.Application.DataTargets.GetDataTargets
 @using AndRod.Solutions.Domain.DataTargets
-@using AndRod.Solutions.Application.Health
 @inherits PartnerHealthComponentBase
 @inject ScopedMediator Mediator
 @inject IDialogService DialogService
@@ -77,23 +76,22 @@
     private async Task EditAsync(DataTargetKind kind, DataTargetId? id)
     {
         string title = $"{(id is null ? "New" : "Edit")} {KindText(kind)} data target";
-        DialogOptions options = ResultMessages.DialogOptions(MaxWidth.Medium);
 
-        IDialogReference dialog = kind switch
+        bool saved = kind switch
         {
-            DataTargetKind.Mqtt => await DialogService.ShowAsync<MqttDataTargetDialog>(
+            DataTargetKind.Mqtt => await DialogService.ShowAndWaitAsync(
                 title,
                 new DialogParameters<MqttDataTargetDialog> { { x => x.Id, id } },
-                options
+                MaxWidth.Medium
             ),
-            _ => await DialogService.ShowAsync<RabbitMqDataTargetDialog>(
+            _ => await DialogService.ShowAndWaitAsync(
                 title,
                 new DialogParameters<RabbitMqDataTargetDialog> { { x => x.Id, id } },
-                options
+                MaxWidth.Medium
             ),
         };
 
-        if (await dialog.Result is { Canceled: false })
+        if (saved)
         {
             await LoadAsync();
         }
@@ -101,19 +99,13 @@
 
     private async Task DeleteAsync(DataTargetSummary target)
     {
-        DialogParameters<ConfirmDeleteDialog> parameters = new()
-        {
-            { x => x.What, "data target" },
-            { x => x.Name, target.Name },
-            { x => x.Delete, () => Mediator.SendAsync(new DeleteDataTargetCommand(target.Id)) },
-        };
-        IDialogReference dialog = await DialogService.ShowAsync<ConfirmDeleteDialog>(
-            "Delete data target",
-            parameters,
-            ResultMessages.DialogOptions(MaxWidth.ExtraSmall)
+        bool deleted = await DialogService.ConfirmDeleteAsync(
+            "data target",
+            target.Name,
+            () => Mediator.SendAsync(new DeleteDataTargetCommand(target.Id))
         );
 
-        if (await dialog.Result is { Canceled: false })
+        if (deleted)
         {
             await LoadAsync();
         }

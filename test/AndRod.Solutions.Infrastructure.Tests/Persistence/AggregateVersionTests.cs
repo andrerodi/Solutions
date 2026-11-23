@@ -212,7 +212,7 @@ public sealed class AggregateVersionTests : IDisposable
 
         await using AppDbContext db = _db.CreateContext();
         OpcUaDataSource source = Load(db, _id); // fresh load, but the client edited version 0
-        db.ExpectVersion<DataSource>(source, expectedVersion: 0);
+        db.ExpectVersion(source, expectedVersion: 0);
         source.AddVariableEndpoint(OpcUaDataSourceVariable.Create(PATH_3));
 
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => db.SaveChangesAsync(Ct));
@@ -224,7 +224,7 @@ public sealed class AggregateVersionTests : IDisposable
         long version = await ChangeAndSaveAsync(
             (db, s) =>
             {
-                db.ExpectVersion<DataSource>(s, expectedVersion: 0);
+                db.ExpectVersion(s, expectedVersion: 0);
                 s.AddVariableEndpoint(OpcUaDataSourceVariable.Create(PATH_2));
             }
         );

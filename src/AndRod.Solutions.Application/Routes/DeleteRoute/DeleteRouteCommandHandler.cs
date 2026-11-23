@@ -19,14 +19,6 @@ internal sealed class DeleteRouteCommandHandler(IAppDbContext db) : ICommandHand
 
         db.Routes.Remove(route);
 
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-            return Result.Success();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return Result.Conflict(SaveChangesExtensions.CHANGED_CONCURRENTLY);
-        }
+        return await db.SaveAsync(cancellationToken);
     }
 }

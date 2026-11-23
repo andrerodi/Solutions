@@ -2,6 +2,7 @@ using AndRod.Solutions.Application.DataPoints;
 using AndRod.Solutions.Domain.DataPoints;
 using AndRod.Solutions.Domain.DataSources;
 using Opc.Ua;
+using Opc.Ua.Client;
 
 namespace AndRod.Solutions.Infrastructure.OpcUa;
 
@@ -67,4 +68,15 @@ internal static class OpcUaDataPointMapper
 
         return dataValue.ServerTimestamp.IsNull ? fallback : dataValue.ServerTimestamp.ToDateTimeOffset();
     }
+
+    /// <summary>
+    /// Parses with the session's namespace table, so <c>nsu=</c> paths work. An invalid path yields
+    /// <see cref="NodeId.Null"/>, for which the server reports a bad status, i.e. a <see cref="DataQuality.Bad"/> value.
+    /// </summary>
+    public static NodeId ParseNodeId(ManagedSession session, string path) =>
+        NodeId.TryParse(session.MessageContext, path, out NodeId nodeId) ? nodeId : NodeId.Null;
+
+    /// <summary>The status code a failed service call reports, or <c>BadUnexpectedError</c> for any other error.</summary>
+    public static StatusCode StatusCodeOf(Exception error) =>
+        error is ServiceResultException serviceError ? serviceError.StatusCode : StatusCodes.BadUnexpectedError;
 }

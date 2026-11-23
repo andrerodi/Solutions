@@ -1,0 +1,43 @@
+@* The frame of a create or edit dialog (see EditDialogBase): progress while loading, the errors, then the fields,
+   and Cancel and Save. *@
+
+<MudDialog>
+    <DialogContent>
+        @if (Loading)
+        {
+            <MudProgressLinear Indeterminate Color="Color.Primary" />
+        }
+        else
+        {
+            <ErrorList Messages="Errors" />
+            @ChildContent
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => MudDialog.Cancel()">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="Loading || Saving" OnClick="OnSave">
+            @(Saving ? "Saving…" : "Save")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public bool Loading { get; set; }
+
+    [Parameter, EditorRequired]
+    public bool Saving { get; set; }
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<string>? Errors { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback OnSave { get; set; }
+
+    /// <summary>The fields, shown once loaded.</summary>
+    [Parameter, EditorRequired]
+    public RenderFragment ChildContent { get; set; } = default!;
+}

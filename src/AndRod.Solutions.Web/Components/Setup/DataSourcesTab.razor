@@ -1,7 +1,6 @@
 @using AndRod.Solutions.Application.DataSources.DeleteDataSource
 @using AndRod.Solutions.Application.DataSources.GetDataSources
 @using AndRod.Solutions.Domain.DataSources
-@using AndRod.Solutions.Application.Health
 @inherits PartnerHealthComponentBase
 @inject ScopedMediator Mediator
 @inject IDialogService DialogService
@@ -73,13 +72,9 @@
     private async Task EditAsync(DataSourceId? id)
     {
         DialogParameters<OpcUaDataSourceDialog> parameters = new() { { x => x.Id, id } };
-        IDialogReference dialog = await DialogService.ShowAsync<OpcUaDataSourceDialog>(
-            id is null ? "New OPC UA data source" : "Edit OPC UA data source",
-            parameters,
-            ResultMessages.DialogOptions()
-        );
+        string title = id is null ? "New OPC UA data source" : "Edit OPC UA data source";
 
-        if (await dialog.Result is { Canceled: false })
+        if (await DialogService.ShowAndWaitAsync(title, parameters))
         {
             await LoadAsync();
         }
@@ -88,32 +83,21 @@
     private async Task EditVariablesAsync(DataSourceSummary source)
     {
         DialogParameters<DataSourceVariablesDialog> parameters = new() { { x => x.Id, source.Id } };
-        IDialogReference dialog = await DialogService.ShowAsync<DataSourceVariablesDialog>(
-            $"Variables of {source.Name}",
-            parameters,
-            ResultMessages.DialogOptions(MaxWidth.ExtraLarge)
-        );
+        await DialogService.ShowAndWaitAsync($"Variables of {source.Name}", parameters, MaxWidth.ExtraLarge);
 
         // Variables are saved as they are added or removed, so reload also when the dialog is just closed.
-        await dialog.Result;
         await LoadAsync();
     }
 
     private async Task DeleteAsync(DataSourceSummary source)
     {
-        DialogParameters<ConfirmDeleteDialog> parameters = new()
-        {
-            { x => x.What, "data source" },
-            { x => x.Name, source.Name },
-            { x => x.Delete, () => Mediator.SendAsync(new DeleteDataSourceCommand(source.Id)) },
-        };
-        IDialogReference dialog = await DialogService.ShowAsync<ConfirmDeleteDialog>(
-            "Delete data source",
-            parameters,
-            ResultMessages.DialogOptions(MaxWidth.ExtraSmall)
+        bool deleted = await DialogService.ConfirmDeleteAsync(
+            "data source",
+            source.Name,
+            () => Mediator.SendAsync(new DeleteDataSourceCommand(source.Id))
         );
 
-        if (await dialog.Result is { Canceled: false })
+        if (deleted)
         {
             await LoadAsync();
         }

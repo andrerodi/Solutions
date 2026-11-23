@@ -24,7 +24,7 @@ internal sealed class CreateRabbitMqDataTargetCommandValidator : AbstractValidat
     {
         RuleFor(x => x.Name).NotEmpty().WithMessage("Name is required.");
         RuleFor(x => x.BrokerUrl)
-            .MustBeBrokerUrl(RabbitMqDataTargetConfiguration.UriSchemeAmqp, RabbitMqDataTargetConfiguration.UriSchemeAmqps);
+            .MustBeBrokerUrl(RabbitMqDataTargetConfiguration.UriSchemes);
         RuleFor(x => x.RoutingKey).NotEmpty().WithMessage("Routing key is required.");
     }
 }
