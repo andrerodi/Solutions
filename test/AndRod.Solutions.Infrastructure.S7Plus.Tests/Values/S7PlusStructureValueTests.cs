@@ -90,7 +90,39 @@ public class S7PlusStructureValueTests
 
         var (value, quality) = S7PlusStructureValue.Build(Steps(), values);
 
+        var list = Assert.IsType<List<object?>>(value);
+        var first = Assert.IsType<Dictionary<string, object?>>(list[0]);
+        Assert.Equal(1.0, first["Temp"]);
+        Assert.Null(first["On"]);
+        var second = Assert.IsType<Dictionary<string, object?>>(list[1]);
+        Assert.Equal(2.0, second["Temp"]);
+        Assert.Equal(false, second["On"]);
+        Assert.Equal(DataQuality.Bad, quality);
+    }
+
+    [Fact]
+    public void Build_BadLeaf_ValueNullQualityBad()
+    {
+        var (value, quality) = S7PlusStructureValue.Build(
+            Leaf("A", "DB.A"),
+            new Dictionary<string, LeafValue> { ["DB.A"] = LeafValue.Bad("no access") }
+        );
+
         Assert.Null(value);
+        Assert.Equal(DataQuality.Bad, quality);
+    }
+
+    [Fact]
+    public void Build_StructureLeafMissing_NullAtLeafRestIntactQualityBad()
+    {
+        var (value, quality) = S7PlusStructureValue.Build(
+            Step("Step", "DB.Step"),
+            new Dictionary<string, LeafValue> { ["DB.Step.Temp"] = LeafValue.Ok(3.0) }
+        );
+
+        var dict = Assert.IsType<Dictionary<string, object?>>(value);
+        Assert.Equal(3.0, dict["Temp"]);
+        Assert.Null(dict["On"]);
         Assert.Equal(DataQuality.Bad, quality);
     }
 
