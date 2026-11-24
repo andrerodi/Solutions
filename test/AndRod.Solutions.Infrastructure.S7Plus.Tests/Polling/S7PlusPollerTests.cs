@@ -712,7 +712,7 @@ public sealed class S7PlusPollerTests : IAsyncLifetime
         Task<bool> running = _poller.IsPlcRunningAsync(TimeSpan.FromSeconds(5), Ct);
 
         Assert.True(running.IsCompletedSuccessfully);
-        Assert.True(running.Result);
+        Assert.True(await running);
         Assert.Equal(1, _plc.RunningReads);
         hold.Release.SetResult();
         await PassAsync();
