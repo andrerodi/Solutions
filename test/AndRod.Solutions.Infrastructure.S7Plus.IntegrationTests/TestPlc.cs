@@ -3,6 +3,9 @@ using AndRod.Solutions.Infrastructure.S7Plus.Plc;
 using Microsoft.Extensions.Logging.Abstractions;
 using S7CommPlusDriver;
 
+// One PLC with a limited number of sessions: the test classes must not connect in parallel.
+[assembly: CollectionBehavior(CollectionBehavior.CollectionPerAssembly)]
+
 namespace AndRod.Solutions.Infrastructure.S7Plus.IntegrationTests;
 
 /// <summary>
