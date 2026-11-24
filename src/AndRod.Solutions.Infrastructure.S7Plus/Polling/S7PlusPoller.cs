@@ -30,6 +30,10 @@ internal sealed record VariableUpdate(
 /// <param name="UnknownPaths">Variable paths the PLC has no symbol for.</param>
 /// <param name="BadLeaves">Leaves the PLC reported bad in the latest read (item error, unknown tag), with the reason.</param>
 /// <param name="LastReadFailure">Why the latest read of the source failed (e.g. "timeout"), or null if it did not.</param>
+/// <param name="SinceLastRead">
+/// How old the source's values are: the time since its last completed read (or since it was created or the connection
+/// came back, if none since), on the monotonic clock.
+/// </param>
 internal sealed record SourceTiming(
     HealthStatus Status,
     IReadOnlyList<TimeSpan> LastRefreshPeriods,
@@ -38,7 +42,8 @@ internal sealed record SourceTiming(
     int? TagCount,
     IReadOnlyList<string> UnknownPaths,
     IReadOnlyList<string> BadLeaves,
-    string? LastReadFailure
+    string? LastReadFailure,
+    TimeSpan SinceLastRead
 );
 
 /// <summary>
@@ -61,6 +66,9 @@ internal sealed class S7PlusPoller : IAsyncDisposable
     /// <summary>How often the PLC's program marker is compared, besides after each reconnect.</summary>
     internal static readonly TimeSpan ProgramMarkerPeriod = TimeSpan.FromSeconds(30);
 
+    /// <summary>Values older than this many max poll intervals make a source Unhealthy (older than one: Degraded).</summary>
+    internal const int StaleUnhealthyFactor = 3;
+
     private const int ChannelCapacity = 10_000;
 
     private static readonly LeafValue Disconnected = LeafValue.Bad("disconnected");
@@ -71,6 +79,7 @@ internal sealed class S7PlusPoller : IAsyncDisposable
     private readonly TimeProvider _time;
     private readonly S7PlusMetrics _metrics;
     private readonly ILogger _logger;
+    private readonly long _origin;
 
     /// <summary>Serializes every use of <see cref="_plc"/>.</summary>
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -89,7 +98,7 @@ internal sealed class S7PlusPoller : IAsyncDisposable
 
     // Used by StartAsync and then only by the loop, under the gate.
     private string? _programMarker;
-    private DateTimeOffset _nextMarkerCheck;
+    private TimeSpan _nextMarkerCheck;
     private bool _markerCheckDue;
     private bool _wasConnected;
 
@@ -104,7 +113,14 @@ internal sealed class S7PlusPoller : IAsyncDisposable
         _time = time;
         _metrics = metrics;
         _logger = logger;
+        _origin = time.GetTimestamp();
     }
+
+    /// <summary>
+    /// Monotonic time since the poller was created: what schedules, refresh periods and ages are measured in, so a step
+    /// of the wall clock (NTP, a manual change) neither stalls polling nor fakes late reads.
+    /// </summary>
+    private TimeSpan Now => _time.GetElapsedTime(_origin);
 
     /// <summary>The PLC's host, for logs and metrics.</summary>
     public string Host { get; init; } = "unknown";
@@ -155,7 +171,7 @@ internal sealed class S7PlusPoller : IAsyncDisposable
             }
 
             _programMarker = await _plc.GetProgramMarkerAsync(ct);
-            _nextMarkerCheck = _time.GetUtcNow() + ProgramMarkerPeriod;
+            _nextMarkerCheck = Now + ProgramMarkerPeriod;
             _wasConnected = true;
         }
         finally
@@ -192,7 +208,7 @@ internal sealed class S7PlusPoller : IAsyncDisposable
 
                     if (!_groups.TryGetValue(source.Id, out Group? existing))
                     {
-                        existing = new Group(source.Id, _time.GetUtcNow());
+                        existing = new Group(source.Id, Now);
                         _groups.Add(source.Id, existing);
                     }
 
@@ -228,8 +244,10 @@ internal sealed class S7PlusPoller : IAsyncDisposable
 
     /// <summary>The read timing of the group of <paramref name="id"/>, or null if the source has no group.</summary>
     /// <remarks>
-    /// The status is the tracker's, at least Degraded while the source has unknown paths, and Unhealthy while the
-    /// connection is down (until the next successful pass).
+    /// The status is the tracker's, at least Degraded while the source has unknown paths or bad tags, and Unhealthy
+    /// while the connection is down (until the next successful pass). The age of the source's values counts too, so a
+    /// read that never comes (a stuck pass, a busy PLC, a stalled loop) is not Healthy: older than the max poll interval
+    /// is at least Degraded, older than <see cref="StaleUnhealthyFactor"/> times it is Unhealthy.
     /// </remarks>
     public SourceTiming? TimingOf(DataSourceId id)
     {
@@ -237,6 +255,8 @@ internal sealed class S7PlusPoller : IAsyncDisposable
         IReadOnlyList<string> unknownPaths;
         IReadOnlyList<string> badLeaves;
         string? failure;
+        TimeSpan age;
+        TimeSpan max;
 
         lock (_sync)
         {
@@ -249,11 +269,22 @@ internal sealed class S7PlusPoller : IAsyncDisposable
             unknownPaths = group.UnknownPaths;
             badLeaves = group.BadLeaves;
             failure = group.LastReadFailure;
+            age = Now - (group.LastFinished ?? group.Since);
+            max = group.Max;
         }
 
         HealthStatus status = tracker.Status;
 
         if ((unknownPaths.Count > 0 || badLeaves.Count > 0) && status > HealthStatus.Degraded)
+        {
+            status = HealthStatus.Degraded;
+        }
+
+        if (age > max * StaleUnhealthyFactor)
+        {
+            status = HealthStatus.Unhealthy;
+        }
+        else if (age > max && status > HealthStatus.Degraded)
         {
             status = HealthStatus.Degraded;
         }
@@ -271,7 +302,8 @@ internal sealed class S7PlusPoller : IAsyncDisposable
             tracker.LastTagCount,
             unknownPaths,
             badLeaves,
-            failure
+            failure,
+            age
         );
     }
 
@@ -407,7 +439,7 @@ internal sealed class S7PlusPoller : IAsyncDisposable
     {
         CancellationTokenSource wait;
         TimeSpan delay;
-        DateTimeOffset? next = null;
+        TimeSpan? next = null;
 
         lock (_sync)
         {
@@ -426,7 +458,7 @@ internal sealed class S7PlusPoller : IAsyncDisposable
                 }
             }
 
-            DateTimeOffset now = _time.GetUtcNow();
+            TimeSpan now = Now;
 
             if (next <= now)
             {
@@ -443,7 +475,7 @@ internal sealed class S7PlusPoller : IAsyncDisposable
 
             // The timer runs from when it was created: if the clock moved past the due time since 'now' was read, the
             // timer would fire a whole delay too late.
-            if (next is { } dueTime && _time.GetUtcNow() >= dueTime)
+            if (next is { } dueTime && Now >= dueTime)
             {
                 await wait.CancelAsync();
             }
@@ -489,8 +521,10 @@ internal sealed class S7PlusPoller : IAsyncDisposable
     private async Task<bool> RunPassAsync(CancellationToken stop)
     {
         PassGroup[] due;
-        DateTimeOffset started;
-        DateTimeOffset finished;
+        TimeSpan started;
+        TimeSpan finished;
+        DateTimeOffset startedAt;
+        DateTimeOffset finishedAt;
         IReadOnlyDictionary<string, LeafValue> values = NoValues;
         bool down;
         int tagCount;
@@ -502,7 +536,8 @@ internal sealed class S7PlusPoller : IAsyncDisposable
             ObserveConnection(_plc.IsConnected);
             await CheckProgramMarkerAsync(stop);
 
-            started = _time.GetUtcNow();
+            started = Now;
+            startedAt = _time.GetUtcNow();
 
             lock (_sync)
             {
@@ -546,7 +581,8 @@ internal sealed class S7PlusPoller : IAsyncDisposable
                 down = true;
             }
 
-            finished = _time.GetUtcNow();
+            finished = Now;
+            finishedAt = _time.GetUtcNow();
             ObserveConnection(!down);
         }
         finally
@@ -559,6 +595,20 @@ internal sealed class S7PlusPoller : IAsyncDisposable
 
         lock (_sync)
         {
+            foreach (Group group in _groups.Values)
+            {
+                if (down)
+                {
+                    // The outage is reported as Unhealthy; the first read after it starts a new refresh period.
+                    group.LastFinished = null;
+                }
+                else if (_connectionDown)
+                {
+                    // Back: the values' age counts from now until each group's first read.
+                    group.Since = finished;
+                }
+            }
+
             foreach (PassGroup pass in due)
             {
                 Group group = pass.Group;
@@ -573,12 +623,7 @@ internal sealed class S7PlusPoller : IAsyncDisposable
                     group.NextDue += group.Poll;
                 }
 
-                if (down)
-                {
-                    // The outage is reported as Unhealthy; the first read after it starts a new refresh period.
-                    group.LastFinished = null;
-                }
-                else
+                if (!down)
                 {
                     RecordRead(group, pass.Variables, values, finished, passDuration, tagCount);
                 }
@@ -617,7 +662,7 @@ internal sealed class S7PlusPoller : IAsyncDisposable
 
         foreach ((PassGroup pass, Subscriber[] subscribers) in targets)
         {
-            Emit(pass.Variables, subscribers, values, down, started, finished);
+            Emit(pass.Variables, subscribers, values, down, startedAt, finishedAt);
         }
 
         return true;
@@ -632,7 +677,7 @@ internal sealed class S7PlusPoller : IAsyncDisposable
         Group group,
         ResolvedVariable[] variables,
         IReadOnlyDictionary<string, LeafValue> values,
-        DateTimeOffset finished,
+        TimeSpan finished,
         TimeSpan passDuration,
         int tagCount
     )
@@ -666,7 +711,7 @@ internal sealed class S7PlusPoller : IAsyncDisposable
 
         if (failure is not null)
         {
-            TimeSpan sinceRead = finished - (group.LastFinished ?? group.Created);
+            TimeSpan sinceRead = finished - (group.LastFinished ?? group.Since);
 
             group.Tracker.Record(sinceRead, passDuration, tagCount, failed: true);
             _metrics.RecordRefresh(sourceId, sinceRead, ReadClass.Late);
@@ -767,7 +812,7 @@ internal sealed class S7PlusPoller : IAsyncDisposable
     /// </summary>
     private async Task CheckProgramMarkerAsync(CancellationToken stop)
     {
-        DateTimeOffset now = _time.GetUtcNow();
+        TimeSpan now = Now;
 
         if ((!_markerCheckDue && now < _nextMarkerCheck) || !_plc.IsConnected)
         {
@@ -923,7 +968,7 @@ internal sealed class S7PlusPoller : IAsyncDisposable
     private sealed record PassGroup(Group Group, ResolvedVariable[] Variables);
 
     /// <summary>The subscribers of one data source, its schedule and its read timing. Guarded by <see cref="_sync"/>.</summary>
-    private sealed class Group(DataSourceId id, DateTimeOffset nextDue)
+    private sealed class Group(DataSourceId id, TimeSpan nextDue)
     {
         public DataSourceId Id { get; } = id;
 
@@ -942,13 +987,16 @@ internal sealed class S7PlusPoller : IAsyncDisposable
 
         public IReadOnlyList<string> UnknownPaths { get; private set; } = [];
 
-        /// <summary>When the group was created.</summary>
-        public DateTimeOffset Created { get; } = nextDue;
+        /// <summary>
+        /// What the age of the values counts from while the group has no completed read: its creation, or when the
+        /// connection came back.
+        /// </summary>
+        public TimeSpan Since { get; set; } = nextDue;
 
-        public DateTimeOffset NextDue { get; set; } = nextDue;
+        public TimeSpan NextDue { get; set; } = nextDue;
 
         /// <summary>When the group's previous completed read finished; null before its first one.</summary>
-        public DateTimeOffset? LastFinished { get; set; }
+        public TimeSpan? LastFinished { get; set; }
 
         /// <summary>Leaves the PLC reported bad in the latest read, with the reason.</summary>
         public IReadOnlyList<string> BadLeaves { get; set; } = [];

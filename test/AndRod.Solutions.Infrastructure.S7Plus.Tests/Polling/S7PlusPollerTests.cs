@@ -498,6 +498,89 @@ public sealed class S7PlusPollerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ReadStuck_StaleBeyondMaxIsDegraded_BeyondThreeMaxUnhealthy()
+    {
+        _plc.AddLeaf("DB.A", 1);
+        await _poller.StartAsync(Ct);
+        S7PlusDataSource source = Source("Press", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "DB.A");
+        await using PollSubscription subscription = await _poller.SubscribeAsync(source, Ct);
+        await PassAsync();
+
+        FakeS7PlusPlc.Hold hold = _plc.HoldNextRead();
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await hold.Entered.Task.WaitAsync(SafetyTimeout, Ct);
+        Assert.Equal(HealthStatus.Healthy, _poller.TimingOf(source.Id)!.Status);
+
+        _time.Advance(TimeSpan.FromMilliseconds(1_500));
+        SourceTiming stale = _poller.TimingOf(source.Id)!;
+        Assert.Equal(HealthStatus.Degraded, stale.Status);
+        Assert.Equal(TimeSpan.FromMilliseconds(2_500), stale.SinceLastRead);
+
+        _time.Advance(TimeSpan.FromSeconds(4));
+        Assert.Equal(HealthStatus.Unhealthy, _poller.TimingOf(source.Id)!.Status);
+
+        hold.Release.SetResult();
+        await PassAsync();
+        Assert.Equal(TimeSpan.Zero, _poller.TimingOf(source.Id)!.SinceLastRead);
+    }
+
+    [Fact]
+    public async Task NoReadYet_OlderThanMax_NotHealthy()
+    {
+        _plc.AddLeaf("DB.A", 1);
+        await _poller.StartAsync(Ct);
+        FakeS7PlusPlc.Hold hold = _plc.HoldNextRead();
+        S7PlusDataSource source = Source("Press", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "DB.A");
+        await using PollSubscription subscription = await _poller.SubscribeAsync(source, Ct);
+        await hold.Entered.Task.WaitAsync(SafetyTimeout, Ct);
+
+        _time.Advance(TimeSpan.FromSeconds(3));
+
+        Assert.Equal(HealthStatus.Degraded, _poller.TimingOf(source.Id)!.Status);
+        hold.Release.SetResult();
+        await PassAsync();
+    }
+
+    [Theory]
+    [InlineData(-3600)]
+    [InlineData(3600)]
+    public async Task WallClockSteps_ScheduleAndHealthUnaffected(int stepSeconds)
+    {
+        SteppedTimeProvider time = new(_time);
+        FakeS7PlusPlc plc = new(_time);
+        plc.AddLeaf("DB.A", 1);
+        SemaphoreSlim passes = new(0);
+        await using (S7PlusPoller poller = new(
+            plc,
+            time,
+            new S7PlusMetrics(_services.GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>()),
+            NullLogger.Instance
+        ))
+        {
+            poller.PassCompleted += () => passes.Release();
+            await poller.StartAsync(Ct);
+            S7PlusDataSource source = Source("Press", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "DB.A");
+            await using PollSubscription subscription = await poller.SubscribeAsync(source, Ct);
+            Assert.True(await passes.WaitAsync(SafetyTimeout, Ct));
+
+            time.Offset = TimeSpan.FromSeconds(stepSeconds);
+
+            for (int i = 0; i < 3; i++)
+            {
+                _time.Advance(TimeSpan.FromSeconds(1));
+                Assert.True(await passes.WaitAsync(SafetyTimeout, Ct), "The poller did not complete a pass.");
+            }
+
+            SourceTiming timing = poller.TimingOf(source.Id)!;
+            Assert.Equal(HealthStatus.Healthy, timing.Status);
+            Assert.Equal(Enumerable.Repeat(TimeSpan.FromSeconds(1), 3), timing.LastRefreshPeriods);
+            Assert.Equal(4, plc.Reads.Count);
+        }
+
+        Assert.True(plc.MaxConcurrentCalls <= 1, $"{plc.MaxConcurrentCalls} callers used the PLC at the same time.");
+    }
+
+    [Fact]
     public async Task ParticipantsAndLeafPaths_AreThoseOfOtherGroups()
     {
         _plc.AddLeaf("DB.A", 1);

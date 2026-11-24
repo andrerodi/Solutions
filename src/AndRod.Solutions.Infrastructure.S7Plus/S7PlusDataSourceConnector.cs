@@ -402,8 +402,14 @@ internal sealed class S7PlusDataSourceConnector : IDataSourceConnector
             ["tagCount"] = timing.TagCount ?? 0,
         };
 
+        data["sinceLastReadMs"] = timing.SinceLastRead.TotalMilliseconds;
+
         string description = timing.Status switch
         {
+            not HealthStatus.Healthy when timing.SinceLastRead > max => string.Create(
+                CultureInfo.InvariantCulture,
+                $"No values read for {timing.SinceLastRead.TotalSeconds:0.0} s; the max poll interval is {max.TotalSeconds:0.0} s."
+            ),
             HealthStatus.Unhealthy when latest is { } period => string.Create(
                 CultureInfo.InvariantCulture,
                 $"Values are read every {period.TotalSeconds:0.0} s; the max poll interval is {max.TotalSeconds:0.0} s ({timing.TagCount ?? 0:N0} tags, read takes {timing.LastPassDuration?.TotalMilliseconds ?? 0:0} ms)."
