@@ -1,4 +1,5 @@
 using AndRod.Solutions.Application.DataSources;
+using AndRod.Solutions.Application.DataSources.S7Plus;
 using AndRod.Solutions.Application.DependencyInjection;
 using AndRod.Solutions.Domain.DataSources.S7Plus;
 using AndRod.Solutions.Infrastructure.S7Plus.DependencyInjection;
@@ -22,6 +23,19 @@ public class DITests
         IDataSourceConnectorFactory factory = Assert.Single(provider.GetServices<IDataSourceConnectorFactory>());
         Assert.IsType<S7PlusDataSourceConnectorFactory>(factory);
         Assert.Same(provider.GetRequiredService<S7PlusPollerPool>(), provider.GetRequiredService<S7PlusPollerPool>());
+    }
+
+    [Fact]
+    public async Task DI_RegistersPollBudgetCheck()
+    {
+        await using ServiceProvider provider = new ServiceCollection()
+            .AddLogging()
+            .AddS7PlusInfrastructure()
+            .AddS7PlusInfrastructure()
+            .BuildServiceProvider();
+
+        IS7PlusPollBudgetCheck check = Assert.Single(provider.GetServices<IS7PlusPollBudgetCheck>());
+        Assert.IsType<S7PlusPollBudgetCheck>(check);
     }
 
     [Fact]
