@@ -26,6 +26,7 @@
     <ProjectReference Include="..\AndRod.Solutions.Infrastructure\AndRod.Solutions.Infrastructure.csproj" />
     <ProjectReference Include="..\AndRod.Solutions.Infrastructure.OpcUa\AndRod.Solutions.Infrastructure.OpcUa.csproj" />
     <ProjectReference Include="..\AndRod.Solutions.Infrastructure.Mqtt\AndRod.Solutions.Infrastructure.Mqtt.csproj" />
+    <ProjectReference Include="..\AndRod.Solutions.Infrastructure.S7Plus\AndRod.Solutions.Infrastructure.S7Plus.csproj" />
   </ItemGroup>
 
 </Project>

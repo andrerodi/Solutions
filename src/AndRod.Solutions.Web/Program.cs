@@ -7,6 +7,7 @@ using AndRod.Solutions.Infrastructure.DependencyInjection;
 using AndRod.Solutions.Infrastructure.Mqtt.DependencyInjection;
 using AndRod.Solutions.Infrastructure.OpcUa.DependencyInjection;
 using AndRod.Solutions.Infrastructure.Persistence;
+using AndRod.Solutions.Infrastructure.S7Plus.DependencyInjection;
 using AndRod.Solutions.Web.Components;
 using AndRod.Solutions.Web.Health;
 using AndRod.Solutions.Web.Setup;
@@ -31,6 +32,7 @@ builder
     .AddApplicationServices()
     .AddInfrastructure(o => o.UseSqlite(connectionString), keyOptions)
     .AddOpcUaInfrastructure(o => builder.Configuration.GetSection("OpcUa").Bind(o))
+    .AddS7PlusInfrastructure()
     .AddMqttInfrastructure()
     .AddRouteRunner(o => builder.Configuration.GetSection(RouteRunnerOptions.SECTION_NAME).Bind(o))
     .AddPartnerHealthMonitor(o => builder.Configuration.GetSection(PartnerHealthOptions.SECTION_NAME).Bind(o));
