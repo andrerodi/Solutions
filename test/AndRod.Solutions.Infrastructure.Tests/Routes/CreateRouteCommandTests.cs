@@ -15,6 +15,7 @@ using Ardalis.Result;
 using Mediator;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AndRod.Solutions.Infrastructure.Tests.Routes;
@@ -60,7 +61,7 @@ public sealed class CreateRouteCommandTests : IAsyncDisposable
         }
 
         ServiceCollection services = new();
-        services.AddBase().AddDomainServices().AddApplicationServices();
+        services.AddLogging().AddBase().AddDomainServices().AddApplicationServices();
         services.AddScoped(_ => _db.CreateContext());
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
         _provider = services.BuildServiceProvider(validateScopes: true);
@@ -127,17 +128,19 @@ public sealed class CreateRouteCommandTests : IAsyncDisposable
     [Fact]
     public async Task NameTakenConcurrently_ReturnsConflict()
     {
-        // Another request inserts the same name after the handler's check, right before its own insert.
+        // Another request inserts the same name after the handler's check, right before its own insert. The
+        // in-memory database has one connection, so it writes inside the command's transaction.
         await using AppDbContext db = _db.CreateContext(
-            new BeforeSaveInterceptor(() =>
+            new BeforeSaveInterceptor(context =>
             {
                 using AppDbContext other = _db.CreateContext();
+                other.Database.UseTransaction(context.Database.CurrentTransaction?.GetDbTransaction());
                 other.Routes.Add(Route.Create("Line 1 to broker", _sourceId, [_targetId]));
                 other.SaveChanges();
             })
         );
         ServiceCollection services = new();
-        services.AddBase().AddDomainServices().AddApplicationServices();
+        services.AddLogging().AddBase().AddDomainServices().AddApplicationServices();
         services.AddScoped<IAppDbContext>(_ => db);
         await using ServiceProvider provider = services.BuildServiceProvider();
 
@@ -148,10 +151,10 @@ public sealed class CreateRouteCommandTests : IAsyncDisposable
         Assert.Equal(ResultStatus.Conflict, result.Status);
     }
 
-    /// <summary>Runs <paramref name="action"/> once, before the first save.</summary>
-    private sealed class BeforeSaveInterceptor(Action action) : SaveChangesInterceptor
+    /// <summary>Runs <paramref name="action"/> once, with the saving context, before the first save.</summary>
+    private sealed class BeforeSaveInterceptor(Action<DbContext> action) : SaveChangesInterceptor
     {
-        private Action? _action = action;
+        private Action<DbContext>? _action = action;
 
         public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
             DbContextEventData eventData,
@@ -159,7 +162,7 @@ public sealed class CreateRouteCommandTests : IAsyncDisposable
             CancellationToken cancellationToken = default
         )
         {
-            Interlocked.Exchange(ref _action, null)?.Invoke();
+            Interlocked.Exchange(ref _action, null)?.Invoke(eventData.Context!);
             return ValueTask.FromResult(result);
         }
     }

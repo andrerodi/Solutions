@@ -50,6 +50,8 @@ internal static class TelemetryExtensions
             .WithTracing(tracing =>
                 tracing
                     .AddAspNetCoreInstrumentation()
+                    // A span per database command, under the mediator span of the command or query that ran it.
+                    .AddEntityFrameworkCoreInstrumentation()
                     .AddSource("System.Net.Http", "Microsoft.AspNetCore.Components", "AndRod.Solutions.*")
             );
 

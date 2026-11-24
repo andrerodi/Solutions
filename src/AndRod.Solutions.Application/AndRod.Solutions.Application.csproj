@@ -12,6 +12,7 @@
   <ItemGroup>
     <PackageReference Include="Mediator.Abstractions" Version="3.0.2" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics" Version="10.0.15" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions" Version="10.0.15" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.15" />
     <!-- Generates the mediator and handler registrations at compile time; only this project needs it. -->
@@ -23,5 +24,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="AndRod.Solutions.Application.Tests" />
+    <InternalsVisibleTo Include="AndRod.Solutions.Infrastructure.Tests" />
   </ItemGroup>
 </Project>

@@ -15,7 +15,7 @@ namespace AndRod.Solutions.Application.Behaviors;
 /// Messages without a validator pass through. Messages whose response is not an Ardalis
 /// <see cref="Result"/> or <see cref="Result{T}"/> get a <see cref="ValidationException"/> instead.
 /// </remarks>
-public sealed class ValidationBehavior<TMessage, TResponse>(IEnumerable<IValidator<TMessage>> validators)
+internal sealed class ValidationBehavior<TMessage, TResponse>(IEnumerable<IValidator<TMessage>> validators)
     : IPipelineBehavior<TMessage, TResponse>
     where TMessage : notnull, IMessage
 {

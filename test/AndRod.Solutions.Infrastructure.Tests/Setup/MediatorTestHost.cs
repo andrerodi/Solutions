@@ -23,7 +23,7 @@ public sealed class MediatorTestHost : IAsyncDisposable
     public MediatorTestHost()
     {
         ServiceCollection services = new();
-        services.AddBase().AddDomainServices().AddApplicationServices();
+        services.AddLogging().AddBase().AddDomainServices().AddApplicationServices();
         services.AddScoped(_ => Db.CreateContext());
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
         // Infrastructure: the S7 PLC is not reachable from tests; by default every check passes.

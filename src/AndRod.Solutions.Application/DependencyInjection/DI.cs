@@ -22,6 +22,10 @@ public static class DI
         services.TryAddSingleton<DataSourceConnectorProvider>();
         services.TryAddSingleton<DataTargetPublisherProvider>();
 
+        // Registers IMeterFactory unless the host already did; does nothing the second time.
+        services.AddMetrics();
+        services.TryAddSingleton<MediatorMetrics>();
+
         services.AddValidatorsFromAssemblyContaining<DataTargetPublisherProvider>(includeInternalTypes: true);
 
         // Read by the source generator at compile time, so the values must be literals.
@@ -29,7 +33,15 @@ public static class DI
         services.AddMediator(options =>
         {
             options.ServiceLifetime = ServiceLifetime.Scoped;
-            options.PipelineBehaviors = [typeof(ValidationBehavior<,>)];
+            // The span first, so everything after runs inside it; then logging, so it sees how the whole pipeline
+            // ended; then validation, so invalid commands never open a transaction; only commands get one.
+            options.PipelineBehaviors =
+            [
+                typeof(ActivityBehavior<,>),
+                typeof(LoggingBehavior<,>),
+                typeof(ValidationBehavior<,>),
+                typeof(TransactionBehavior<,>),
+            ];
         });
 
         return services;

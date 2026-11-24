@@ -3,6 +3,7 @@ using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataTargets;
 using AndRod.Solutions.Domain.Routes;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace AndRod.Solutions.Application.Persistence;
 
@@ -26,6 +27,12 @@ public interface IAppDbContext
     /// Gets the <see cref="DbSet{TEntity}"/> of <see cref="Route"/> entities.
     /// </summary>
     DbSet<Route> Routes { get; }
+
+    /// <summary>
+    /// Gets the database of this context, e.g. for transactions. Commands already run in one, see
+    /// <see cref="Behaviors.TransactionBehavior{TCommand, TResponse}"/>.
+    /// </summary>
+    DatabaseFacade Database { get; }
 
     /// <summary>
     /// Declares which <see cref="IAggregateRoot.Version"/> the caller based its changes on, e.g. the version shown
