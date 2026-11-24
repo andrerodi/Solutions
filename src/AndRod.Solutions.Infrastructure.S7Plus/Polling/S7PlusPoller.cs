@@ -106,7 +106,7 @@ internal sealed class S7PlusPoller : IAsyncDisposable
     private string? _programMarker;
     private TimeSpan _nextMarkerCheck;
     private bool _markerCheckDue;
-    private bool _wasConnected;
+    private long _seenConnects;
 
     public S7PlusPoller(IS7PlusPlc plc, TimeProvider time, S7PlusMetrics metrics, ILogger logger)
     {
@@ -179,7 +179,7 @@ internal sealed class S7PlusPoller : IAsyncDisposable
             _programMarker = await _plc.GetProgramMarkerAsync(ct);
             _cpuState = new CpuState(await _plc.IsRunningAsync(ct), Now);
             _nextMarkerCheck = Now + ProgramMarkerPeriod;
-            _wasConnected = true;
+            _seenConnects = _plc.ConnectCount;
         }
         finally
         {
@@ -566,7 +566,7 @@ internal sealed class S7PlusPoller : IAsyncDisposable
 
         try
         {
-            ObserveConnection(_plc.IsConnected);
+            ObserveReconnects();
             await CheckProgramMarkerAsync(stop);
 
             started = Now;
@@ -616,7 +616,6 @@ internal sealed class S7PlusPoller : IAsyncDisposable
 
             finished = Now;
             finishedAt = _time.GetUtcNow();
-            ObserveConnection(!down);
         }
         finally
         {
@@ -828,15 +827,19 @@ internal sealed class S7PlusPoller : IAsyncDisposable
         }
     }
 
-    /// <summary>A false-to-true change of the connection (the driver reconnected) calls for a marker check.</summary>
-    private void ObserveConnection(bool connected)
+    /// <summary>
+    /// A reconnect since the last look (the PLC's connect count went up, however briefly the connection was down)
+    /// calls for a marker check.
+    /// </summary>
+    private void ObserveReconnects()
     {
-        if (connected && !_wasConnected)
+        long connects = _plc.ConnectCount;
+
+        if (connects != _seenConnects)
         {
+            _seenConnects = connects;
             _markerCheckDue = true;
         }
-
-        _wasConnected = connected;
     }
 
     /// <summary>

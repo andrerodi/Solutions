@@ -40,6 +40,8 @@ internal sealed class DriverS7PlusPlc : IS7PlusPlc
     /// <summary>Browsed children by symbol path ("" for the data blocks).</summary>
     private readonly Dictionary<string, IReadOnlyList<S7CommPlusBrowseNode>> _children = new(StringComparer.Ordinal);
 
+    private long _connects;
+
     public DriverS7PlusPlc(S7CommPlusClientOptions options, ILogger logger)
         : this(options, logger, readChunk: null) { }
 
@@ -59,12 +61,15 @@ internal sealed class DriverS7PlusPlc : IS7PlusPlc
         }
 
         _client = new S7CommPlusClient(options);
+        _client.ConnectionStateChanged += OnConnectionStateChanged;
         _browser = new S7CommPlusSymbolBrowser(_client);
         _logger = logger;
         _readChunk = readChunk ?? ReadChunkFromPlcAsync;
     }
 
     public bool IsConnected => _client.IsConnected;
+
+    public long ConnectCount => Interlocked.Read(ref _connects);
 
     public Task ConnectAsync(CancellationToken ct) => _client.ConnectAsync(ct);
 
@@ -134,7 +139,21 @@ internal sealed class DriverS7PlusPlc : IS7PlusPlc
         return S7PlusSymbolTree.BuildAsync(ChildrenAsync, maxNodes, ct);
     }
 
-    public ValueTask DisposeAsync() => _client.DisposeAsync();
+    public ValueTask DisposeAsync()
+    {
+        _client.ConnectionStateChanged -= OnConnectionStateChanged;
+
+        return _client.DisposeAsync();
+    }
+
+    /// <summary>Raised by the driver on its own threads, also for the reconnects it does by itself.</summary>
+    private void OnConnectionStateChanged(object? sender, S7CommPlusConnectionStateChangedEventArgs e)
+    {
+        if (e.NewState == S7CommPlusConnectionState.Connected)
+        {
+            Interlocked.Increment(ref _connects);
+        }
+    }
 
     /// <summary>
     /// Reads one chunk, turning a timeout or other transient failure into Bad values for the whole chunk; throws for a

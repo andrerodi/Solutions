@@ -426,6 +426,30 @@ public sealed class S7PlusPollerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ReconnectBetweenPasses_ChecksMarkerAtTheNextPass()
+    {
+        _plc.AddLeaf("DB.A", 1);
+        await _poller.StartAsync(Ct);
+        await using PollSubscription subscription = await _poller.SubscribeAsync(
+            Source("Press", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "DB.A"),
+            Ct
+        );
+        await PassAsync();
+        int markerReads = _plc.MarkerReads;
+
+        // No pass ever sees the connection down.
+        _plc.Reconnect();
+        _plc.Marker = "marker-2";
+        await AdvanceToPassAsync(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(markerReads + 1, _plc.MarkerReads);
+        Assert.Equal(1, _plc.InvalidateCount);
+
+        await AdvanceToPassAsync(TimeSpan.FromSeconds(1));
+        Assert.Equal(markerReads + 1, _plc.MarkerReads);
+    }
+
+    [Fact]
     public async Task ConnectionLost_CompletesSubscribersWithError_IsBroken()
     {
         _plc.AddLeaf("DB.A", 1);

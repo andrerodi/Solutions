@@ -39,4 +39,10 @@ internal interface IS7PlusPlc : IAsyncDisposable
     Task<DataSourceBrowseResult> BrowseAsync(int maxNodes, CancellationToken ct);
 
     bool IsConnected { get; }
+
+    /// <summary>
+    /// How often the connection was established, the first connect included: it goes up on every reconnect, also one
+    /// the driver did by itself between two calls. Safe to read from any thread.
+    /// </summary>
+    long ConnectCount { get; }
 }

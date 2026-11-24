@@ -14,6 +14,8 @@ internal sealed class FakeS7PlusPlc(TimeProvider time) : IS7PlusPlc
     private int _callers;
     private int _maxCallers;
     private Hold? _hold;
+    private bool _connected;
+    private long _connects;
 
     /// <summary>The resolvable nodes by symbol path.</summary>
     public ConcurrentDictionary<string, S7PlusNode> Tree { get; } = new(StringComparer.Ordinal);
@@ -35,7 +37,25 @@ internal sealed class FakeS7PlusPlc(TimeProvider time) : IS7PlusPlc
 
     public string Marker { get; set; } = "marker-1";
 
-    public bool IsConnected { get; set; }
+    /// <summary>Setting it from false to true counts as a (re)connect, like the driver's state change event.</summary>
+    public bool IsConnected
+    {
+        get => Volatile.Read(ref _connected);
+        set
+        {
+            if (value && !Interlocked.Exchange(ref _connected, true))
+            {
+                Interlocked.Increment(ref _connects);
+            }
+
+            Volatile.Write(ref _connected, value);
+        }
+    }
+
+    public long ConnectCount => Interlocked.Read(ref _connects);
+
+    /// <summary>The driver lost and re-established the connection between two calls, unseen by the poller.</summary>
+    public void Reconnect() => Interlocked.Increment(ref _connects);
 
     public bool IsRunning { get; set; } = true;
 
