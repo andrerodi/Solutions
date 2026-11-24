@@ -74,7 +74,11 @@ public sealed class S7PlusDataSourceConfiguration : DataSourceConfiguration
     /// <summary>How often the variables are read.</summary>
     public TimeSpan PollInterval { get; private set; }
 
-    /// <summary>The longest time a value may go without being published, even if unchanged.</summary>
+    /// <summary>
+    /// The longest acceptable time between two reads of a value: the promise the health check watches ("no value is
+    /// older than this"). Missing it makes the data source Degraded or Unhealthy but does not change data quality, and
+    /// unchanged values are still not published again.
+    /// </summary>
     public TimeSpan MaxPollInterval { get; private set; }
 
     /// <summary>Creates a new <see cref="S7PlusDataSourceConfiguration"/>.</summary>
