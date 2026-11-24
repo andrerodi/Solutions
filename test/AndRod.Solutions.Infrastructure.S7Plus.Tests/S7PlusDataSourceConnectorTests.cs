@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
-using SharedLease = AndRod.Solutions.Application.Connections.SharedSessionPool<
+using SharedLease = AndRod.Solutions.Base.Connections.SharedSessionPool<
     AndRod.Solutions.Infrastructure.S7Plus.Polling.S7PlusPlcKey,
     AndRod.Solutions.Infrastructure.S7Plus.Polling.S7PlusPoller
 >.Lease;

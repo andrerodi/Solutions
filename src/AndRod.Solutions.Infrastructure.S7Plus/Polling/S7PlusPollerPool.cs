@@ -1,4 +1,4 @@
-using AndRod.Solutions.Application.Connections;
+using AndRod.Solutions.Base.Connections;
 using AndRod.Solutions.Domain.DataSources.S7Plus;
 using AndRod.Solutions.Infrastructure.S7Plus.Plc;
 using Microsoft.Extensions.Logging;

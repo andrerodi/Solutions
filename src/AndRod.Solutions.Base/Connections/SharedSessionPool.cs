@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 
-namespace AndRod.Solutions.Application.Connections;
+namespace AndRod.Solutions.Base.Connections;
 
 /// <summary>
 /// Shares one session per key between any number of users and closes it when the last user releases it.
