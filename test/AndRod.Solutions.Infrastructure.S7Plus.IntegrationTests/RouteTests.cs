@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace AndRod.Solutions.Infrastructure.S7Plus.IntegrationTests;
 
 /// <summary>The whole route from the PLC to data points through the connector, read-only.</summary>
-public sealed class RouteTests : IAsyncLifetime
+public sealed class RouteTests(ITestOutputHelper output) : IAsyncLifetime
 {
     private const string LIFE_BIT = "dbD_GlobalSettings.LifeBit";
     private const string STRUCTURE = "dbD_GlobalSettings";
@@ -66,20 +66,44 @@ public sealed class RouteTests : IAsyncLifetime
         Assert.True((await connector.ConnectAsync(Ct)).IsSuccess);
 
         List<DataPoint> points = [];
-        using CancellationTokenSource window = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        window.CancelAfter(TimeSpan.FromSeconds(5));
+        Task window = Task.Delay(TimeSpan.FromSeconds(5), Ct);
+        HealthCheckResult health;
 
-        try
+        await using (IAsyncEnumerator<DataPoint> updates = connector.SubscribeAsync(Ct).GetAsyncEnumerator(Ct))
         {
-            await foreach (DataPoint point in connector.SubscribeAsync(window.Token))
+            Task<bool>? next = null;
+
+            while (true)
             {
-                points.Add(point);
+                next ??= updates.MoveNextAsync().AsTask();
+
+                if (await Task.WhenAny(next, window) != next || !await next)
+                {
+                    break;
+                }
+
+                points.Add(updates.Current);
+                next = null;
+            }
+
+            // Still subscribed, and before asserting on the points: a stall shows what the health check made of it.
+            health = await connector.CheckHealthAsync(Ct);
+            output.WriteLine($"{points.Count} data points in 5 s; health {health.Status}: {health.Description}");
+
+            // Ends the enumeration, so the pending MoveNextAsync completes before the enumerator is disposed.
+            await connector.DisconnectAsync(Ct);
+
+            if (next is not null)
+            {
+                await next;
             }
         }
-        catch (OperationCanceledException) when (window.IsCancellationRequested && !Ct.IsCancellationRequested) { }
 
         List<bool> lifeBit = [.. points.Where(p => p.Path == LIFE_BIT).Select(p => Assert.IsType<bool>(p.Value))];
-        Assert.True(lifeBit.Count >= 2, $"Expected at least 2 LifeBit points, got {lifeBit.Count}.");
+        Assert.True(
+            lifeBit.Count >= 2,
+            $"Expected at least 2 LifeBit points, got {lifeBit.Count} ({points.Count} in all); health {health.Status}: {health.Description}"
+        );
         Assert.All(lifeBit.Zip(lifeBit.Skip(1)), pair => Assert.NotEqual(pair.First, pair.Second));
 
         Dictionary<string, object?>[] structures =
@@ -88,8 +112,6 @@ public sealed class RouteTests : IAsyncLifetime
         ];
         Assert.NotEmpty(structures);
         Assert.Contains(structures, s => s.ContainsKey("LifeBit"));
-
-        HealthCheckResult health = await connector.CheckHealthAsync(Ct);
         Assert.True(health.Status == HealthStatus.Healthy, $"{health.Status}: {health.Description}");
     }
 }
