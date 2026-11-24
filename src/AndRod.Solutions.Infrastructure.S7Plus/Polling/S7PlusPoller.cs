@@ -451,9 +451,10 @@ internal sealed class S7PlusPoller : IAsyncDisposable
                 }
             }
         }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        catch (Exception) when (stop.IsCancellationRequested)
         {
-            // Disposed or broken.
+            // Disposed or broken. Whatever a call in progress threw then is its cancellation: the driver wraps a
+            // cancelled wait in a transient S7CommPlusException, e.g. during a marker check or a re-resolve.
         }
         catch (S7PlusConnectionLostException exception)
         {

@@ -7,6 +7,7 @@ using AndRod.Solutions.Infrastructure.S7Plus.Polling;
 using AndRod.Solutions.Infrastructure.S7Plus.Values;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using S7CommPlusDriver;
@@ -27,6 +28,7 @@ public sealed class S7PlusPollerTests : IAsyncLifetime
     private readonly ServiceProvider _services = new ServiceCollection().AddMetrics().BuildServiceProvider();
     private readonly S7PlusPoller _poller;
     private readonly SemaphoreSlim _passes = new(0);
+    private readonly RecordingLogger _log = new();
 
     public S7PlusPollerTests()
     {
@@ -35,7 +37,7 @@ public sealed class S7PlusPollerTests : IAsyncLifetime
             _plc,
             _time,
             new S7PlusMetrics(_services.GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>()),
-            NullLogger.Instance
+            _log
         );
         _poller.PassCompleted += () => _passes.Release();
     }
@@ -740,6 +742,29 @@ public sealed class S7PlusPollerTests : IAsyncLifetime
 
         Assert.Empty(await ReadToEndAsync(subscription));
         Assert.True(_plc.IsDisposed);
+        await subscription.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Dispose_DuringMarkerCheck_StopsCleanly()
+    {
+        _plc.AddLeaf("DB.A", 1);
+        await _poller.StartAsync(Ct);
+        PollSubscription subscription = await _poller.SubscribeAsync(
+            Source("Press", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "DB.A"),
+            Ct
+        );
+        await PassAsync();
+        Drain(subscription);
+        FakeS7PlusPlc.Hold hold = _plc.HoldNextMarkerRead();
+        _time.Advance(S7PlusPoller.ProgramMarkerPeriod);
+        await hold.Entered.Task.WaitAsync(SafetyTimeout, Ct);
+
+        await _poller.DisposeAsync().AsTask().WaitAsync(SafetyTimeout, Ct);
+
+        Assert.Empty(await ReadToEndAsync(subscription));
+        Assert.False(_poller.IsBroken);
+        Assert.Equal(0, _log.Count(LogLevel.Error));
         await subscription.DisposeAsync();
     }
 

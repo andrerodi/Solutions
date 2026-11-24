@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using AndRod.Solutions.Application.DataSources;
 using AndRod.Solutions.Infrastructure.S7Plus.Plc;
 using AndRod.Solutions.Infrastructure.S7Plus.Values;
+using S7CommPlusDriver;
 
 namespace AndRod.Solutions.Infrastructure.S7Plus.Tests.Polling;
 
@@ -14,6 +15,7 @@ internal sealed class FakeS7PlusPlc(TimeProvider time) : IS7PlusPlc
     private int _callers;
     private int _maxCallers;
     private Hold? _hold;
+    private Hold? _markerHold;
     private bool _connected;
     private long _connects;
 
@@ -91,6 +93,21 @@ internal sealed class FakeS7PlusPlc(TimeProvider time) : IS7PlusPlc
         {
             Values[$"{path}.{field}"] = LeafValue.Ok(value);
         }
+    }
+
+    /// <summary>Thrown by every <see cref="GetProgramMarkerAsync"/> while set.</summary>
+    public Exception? MarkerFailure { get; set; }
+
+    /// <summary>
+    /// The next marker read waits, after <see cref="Hold.Entered"/>, until <see cref="Hold.Release"/> is completed; if
+    /// cancelled meanwhile it throws a transient <see cref="S7CommPlusConnectionException"/>, like the driver.
+    /// </summary>
+    public Hold HoldNextMarkerRead()
+    {
+        Hold hold = new();
+        Volatile.Write(ref _markerHold, hold);
+
+        return hold;
     }
 
     /// <summary>The next read waits, after <see cref="Hold.Entered"/>, until <see cref="Hold.Release"/> is completed.</summary>
@@ -204,6 +221,26 @@ internal sealed class FakeS7PlusPlc(TimeProvider time) : IS7PlusPlc
         using Call _ = Enter();
         await Task.Yield();
         Interlocked.Increment(ref MarkerReads);
+
+        if (MarkerFailure is { } failure)
+        {
+            throw failure;
+        }
+
+        if (Interlocked.Exchange(ref _markerHold, null) is { } hold)
+        {
+            hold.Entered.TrySetResult();
+
+            try
+            {
+                await hold.Release.Task.WaitAsync(ct);
+            }
+            catch (OperationCanceledException exception)
+            {
+                // As the driver does: a cancelled wait comes out as a transient driver failure.
+                throw new S7CommPlusConnectionException("GetPlcStructureXml", "x", 1, true, "cancelled", exception);
+            }
+        }
 
         return Marker;
     }
