@@ -599,7 +599,7 @@ public sealed class S7PlusPollerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task IsPlcRunning_WaitsForThePassInProgress()
+    public async Task IsPlcRunning_FreshCachedState_AnswersWhileAPassRuns()
     {
         _plc.AddLeaf("DB.A", 1);
         await _poller.StartAsync(Ct);
@@ -610,12 +610,55 @@ public sealed class S7PlusPollerTests : IAsyncLifetime
         );
         await hold.Entered.Task.WaitAsync(SafetyTimeout, Ct);
 
-        Task<bool> running = _poller.IsPlcRunningAsync(Ct);
+        Task<bool> running = _poller.IsPlcRunningAsync(TimeSpan.FromSeconds(5), Ct);
+
+        Assert.True(running.IsCompletedSuccessfully);
+        Assert.True(running.Result);
+        Assert.Equal(1, _plc.RunningReads);
+        hold.Release.SetResult();
+        await PassAsync();
+    }
+
+    [Fact]
+    public async Task IsPlcRunning_StaleCache_WaitsForTheGateBeforeItsTimeoutStarts()
+    {
+        _plc.AddLeaf("DB.A", 1);
+        await _poller.StartAsync(Ct);
+        FakeS7PlusPlc.Hold hold = _plc.HoldNextRead();
+        await using PollSubscription subscription = await _poller.SubscribeAsync(
+            Source("Press", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "DB.A"),
+            Ct
+        );
+        await hold.Entered.Task.WaitAsync(SafetyTimeout, Ct);
+        _time.Advance(S7PlusPoller.CpuStateMaxAge + TimeSpan.FromSeconds(1));
+
+        Task<bool> running = _poller.IsPlcRunningAsync(TimeSpan.FromSeconds(5), Ct);
+        _time.Advance(TimeSpan.FromSeconds(10));
         Assert.False(running.IsCompleted);
 
         hold.Release.SetResult();
         Assert.True(await running.WaitAsync(SafetyTimeout, Ct));
         await PassAsync();
+    }
+
+    [Fact]
+    public async Task CpuState_IsRefreshedByTheLoopWithTheMarkerCheck()
+    {
+        _plc.AddLeaf("DB.A", 1);
+        await _poller.StartAsync(Ct);
+        await using PollSubscription subscription = await _poller.SubscribeAsync(
+            Source("Press", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "DB.A"),
+            Ct
+        );
+        await PassAsync();
+        _plc.IsRunning = false;
+
+        await AdvanceToPassAsync(TimeSpan.FromSeconds(1));
+        Assert.True(await _poller.IsPlcRunningAsync(TimeSpan.FromSeconds(5), Ct));
+
+        await AdvanceToPassAsync(S7PlusPoller.ProgramMarkerPeriod);
+        Assert.False(await _poller.IsPlcRunningAsync(TimeSpan.FromSeconds(5), Ct));
+        Assert.Equal(2, _plc.RunningReads);
     }
 
     [Fact]

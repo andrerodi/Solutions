@@ -44,6 +44,7 @@ internal sealed class FakeS7PlusPlc(TimeProvider time) : IS7PlusPlc
     public int ResolveCount;
     public int InvalidateCount;
     public int MarkerReads;
+    public int RunningReads;
 
     /// <summary>The most callers inside the PLC at the same time; the interface allows one.</summary>
     public int MaxConcurrentCalls => Volatile.Read(ref _maxCallers);
@@ -160,6 +161,7 @@ internal sealed class FakeS7PlusPlc(TimeProvider time) : IS7PlusPlc
     {
         using Call _ = Enter();
         await Task.Yield();
+        Interlocked.Increment(ref RunningReads);
 
         return IsRunning;
     }

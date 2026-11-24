@@ -244,6 +244,33 @@ public sealed class S7PlusDataSourceConnectorTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CheckHealth_NoReadForLongerThanMax_SaysHowOld()
+    {
+        _plc.AddLeaf("DB.A", 1);
+        S7PlusDataSource source = Source("Press", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "DB.A");
+        await using IDataSourceConnector connector = _factory.Create(source);
+        await connector.ConnectAsync(Ct);
+        await using SharedLease observer = await ObservePassesAsync(source);
+        await using IAsyncEnumerator<DataPoint> points = connector.SubscribeAsync(Ct).GetAsyncEnumerator(Ct);
+        Assert.True(await points.MoveNextAsync().AsTask().WaitAsync(SafetyTimeout, Ct));
+        await PassAsync();
+
+        FakeS7PlusPlc.Hold hold = _plc.HoldNextRead();
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await hold.Entered.Task.WaitAsync(SafetyTimeout, Ct);
+        _time.Advance(TimeSpan.FromSeconds(6));
+
+        HealthCheckResult health = await connector.CheckHealthAsync(Ct);
+        hold.Release.SetResult();
+        await PassAsync();
+
+        Assert.Equal(
+            (HealthStatus.Unhealthy, "No values read for 7.0 s; the max poll interval is 2.0 s."),
+            (health.Status, health.Description)
+        );
+    }
+
+    [Fact]
     public async Task CheckHealth_ConnectionDownAfterGoodReads_NotConnected()
     {
         _plc.AddLeaf("DB.A", 1);

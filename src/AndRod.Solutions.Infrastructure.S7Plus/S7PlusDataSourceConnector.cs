@@ -26,7 +26,9 @@ namespace AndRod.Solutions.Infrastructure.S7Plus;
 /// </remarks>
 internal sealed class S7PlusDataSourceConnector : IDataSourceConnector
 {
-    /// <summary>How long <see cref="CheckHealthAsync"/> waits for the PLC to report whether it is in RUN.</summary>
+    /// <summary>
+    /// How long <see cref="CheckHealthAsync"/> waits for the PLC to report whether it is in RUN, once nothing else uses it.
+    /// </summary>
     internal static readonly TimeSpan HealthCheckTimeout = TimeSpan.FromSeconds(5);
 
     /// <summary>The most nodes <see cref="BrowseAsync"/> returns.</summary>
@@ -168,7 +170,8 @@ internal sealed class S7PlusDataSourceConnector : IDataSourceConnector
     }
 
     /// <summary>
-    /// Asks the PLC whether its CPU is in RUN, then reports how this data source's reads keep up with its intervals.
+    /// Checks whether the CPU is in RUN (as the poll loop read it lately, else by asking the PLC), then reports how this
+    /// data source's reads keep up with its intervals.
     /// </summary>
     public async Task<HealthCheckResult> CheckHealthAsync(CancellationToken cancellationToken = default)
     {
@@ -189,13 +192,12 @@ internal sealed class S7PlusDataSourceConnector : IDataSourceConnector
             return HealthCheckResult.Unhealthy($"Not connected to PLC '{Host}'; reconnecting.");
         }
 
-        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(HealthCheckTimeout);
         bool running;
 
         try
         {
-            running = await poller.IsPlcRunningAsync(timeout.Token);
+            // Usually the state the poll loop read lately; else asked once the PLC is free, the timeout starting then.
+            running = await poller.IsPlcRunningAsync(HealthCheckTimeout, cancellationToken);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

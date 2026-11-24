@@ -66,6 +66,9 @@ internal sealed class S7PlusPoller : IAsyncDisposable
     /// <summary>How often the PLC's program marker is compared, besides after each reconnect.</summary>
     internal static readonly TimeSpan ProgramMarkerPeriod = TimeSpan.FromSeconds(30);
 
+    /// <summary>How old the CPU state read by the loop may be for <see cref="IsPlcRunningAsync"/> to answer with it.</summary>
+    internal static readonly TimeSpan CpuStateMaxAge = ProgramMarkerPeriod * 2;
+
     /// <summary>Values older than this many max poll intervals make a source Unhealthy (older than one: Degraded).</summary>
     internal const int StaleUnhealthyFactor = 3;
 
@@ -95,6 +98,9 @@ internal sealed class S7PlusPoller : IAsyncDisposable
     private Exception? _brokenBy;
     private int _disposed;
     private volatile bool _connectionDown;
+
+    /// <summary>The CPU state as last read, and when (monotonic); written under the gate, read by anyone.</summary>
+    private volatile CpuState? _cpuState;
 
     // Used by StartAsync and then only by the loop, under the gate.
     private string? _programMarker;
@@ -171,6 +177,7 @@ internal sealed class S7PlusPoller : IAsyncDisposable
             }
 
             _programMarker = await _plc.GetProgramMarkerAsync(ct);
+            _cpuState = new CpuState(await _plc.IsRunningAsync(ct), Now);
             _nextMarkerCheck = Now + ProgramMarkerPeriod;
             _wasConnected = true;
         }
@@ -335,7 +342,33 @@ internal sealed class S7PlusPoller : IAsyncDisposable
     }
 
     /// <summary>Whether the CPU is in RUN; waits for a pass in progress.</summary>
-    public Task<bool> IsPlcRunningAsync(CancellationToken ct) => WithPlcAsync((plc, token) => plc.IsRunningAsync(token), ct);
+    /// <remarks>
+    /// The loop reads the CPU state with every marker check (every <see cref="ProgramMarkerPeriod"/> and after a
+    /// reconnect); while that is at most <see cref="CpuStateMaxAge"/> old it is the answer, so a long pass, a browse or a
+    /// budget check holding the PLC does not delay it. Otherwise the PLC is asked once nothing else uses it, and
+    /// <paramref name="timeout"/> starts only then: waiting for the PLC to be free is not the PLC failing to answer.
+    /// </remarks>
+    /// <exception cref="OperationCanceledException">The PLC did not answer within <paramref name="timeout"/>.</exception>
+    public async Task<bool> IsPlcRunningAsync(TimeSpan timeout, CancellationToken ct)
+    {
+        if (_cpuState is { } cached && Now - cached.At <= CpuStateMaxAge)
+        {
+            return cached.Running;
+        }
+
+        return await WithPlcAsync(
+            async (plc, token) =>
+            {
+                using CancellationTokenSource timer = new(timeout, _time);
+                using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(token, timer.Token);
+                bool running = await plc.IsRunningAsync(linked.Token);
+                _cpuState = new CpuState(running, Now);
+
+                return running;
+            },
+            ct
+        );
+    }
 
     /// <summary>
     /// Runs <paramref name="action"/> on the PLC once nothing else uses it (e.g. after the pass in progress).
@@ -807,8 +840,9 @@ internal sealed class S7PlusPoller : IAsyncDisposable
     }
 
     /// <summary>
-    /// If due (periodically, or after a reconnect), compares the program marker; when the program changed, drops the
-    /// resolved symbols, resolves every group again and makes every variable emit again. Runs under the gate.
+    /// If due (periodically, or after a reconnect), reads the CPU state for the health check and compares the program
+    /// marker; when the program changed, drops the resolved symbols, resolves every group again and makes every
+    /// variable emit again. Runs under the gate.
     /// </summary>
     private async Task CheckProgramMarkerAsync(CancellationToken stop)
     {
@@ -824,6 +858,8 @@ internal sealed class S7PlusPoller : IAsyncDisposable
 
         try
         {
+            _cpuState = new CpuState(await _plc.IsRunningAsync(stop), Now);
+
             string marker = await _plc.GetProgramMarkerAsync(stop);
 
             if (marker == _programMarker)
@@ -963,6 +999,9 @@ internal sealed class S7PlusPoller : IAsyncDisposable
 
     /// <summary>A variable resolved to its tree; <see cref="Node"/> is null if the PLC has no such symbol.</summary>
     private sealed record ResolvedVariable(DataSourceVariable Variable, S7PlusNode? Node, string[] Leaves);
+
+    /// <summary>Whether the CPU was in RUN, and when that was read (monotonic).</summary>
+    private sealed record CpuState(bool Running, TimeSpan At);
 
     /// <summary>A group as a pass read it: its variables at the start of the pass.</summary>
     private sealed record PassGroup(Group Group, ResolvedVariable[] Variables);
