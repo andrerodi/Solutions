@@ -29,4 +29,9 @@
     <ProjectReference Include="..\AndRod.Solutions.Infrastructure.S7Plus\AndRod.Solutions.Infrastructure.S7Plus.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The licenses of shipped third-party components (S7CommPlusDriver is LGPL) go with the product. -->
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
