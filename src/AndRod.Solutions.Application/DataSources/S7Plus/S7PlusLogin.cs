@@ -5,7 +5,7 @@ namespace AndRod.Solutions.Application.DataSources.S7Plus;
 
 /// <summary>Login handling shared by the S7 data source commands.</summary>
 /// <remarks>
-/// Unlike OPC UA (see <see cref="OpcUaLogin"/>), user name and password are independent: a PLC without user management
+/// Unlike OPC UA (see <see cref="OpcUa.OpcUaLogin"/>), user name and password are independent: a PLC without user management
 /// protects access with a password alone, so a password without a user name is kept.
 /// </remarks>
 internal static class S7PlusLogin

@@ -1,4 +1,5 @@
-using AndRod.Solutions.Application.DataSources.AddDataSourceVariables;
+using AndRod.Solutions.Application.DataSources;
+using AndRod.Solutions.Application.DataSources.AddOpcUaDataSourceVariables;
 using AndRod.Solutions.Application.DataSources.CreateOpcUaDataSource;
 using AndRod.Solutions.Application.DataSources.DeleteDataSource;
 using AndRod.Solutions.Application.DataSources.GetDataSources;
@@ -232,10 +233,10 @@ public sealed class DataSourceSetupTests : IAsyncDisposable
     public async Task AddVariables_SkipsPathsAlreadyPresent()
     {
         DataSourceId id = (await CreateAsync()).Value;
-        await _host.SendAsync(new AddDataSourceVariablesCommand(id, [new("ns=2;s=A")]));
+        await _host.SendAsync(new AddOpcUaDataSourceVariablesCommand(id, [new("ns=2;s=A")]));
 
         Result<int> added = await _host.SendAsync(
-            new AddDataSourceVariablesCommand(id, [new("ns=2;s=A"), new("ns=2;s=B"), new("ns=2;s=B")])
+            new AddOpcUaDataSourceVariablesCommand(id, [new("ns=2;s=A"), new("ns=2;s=B"), new("ns=2;s=B")])
         );
 
         Assert.Equal(1, added.Value);
@@ -248,7 +249,10 @@ public sealed class DataSourceSetupTests : IAsyncDisposable
         DataSourceId id = (await CreateAsync()).Value;
 
         await _host.SendAsync(
-            new AddDataSourceVariablesCommand(id, [new("ns=2;s=Line1.Temp", "Temperature"), new("ns=2;s=Line1.Speed")])
+            new AddOpcUaDataSourceVariablesCommand(
+                id,
+                [new("ns=2;s=Line1.Temp", "Temperature"), new("ns=2;s=Line1.Speed")]
+            )
         );
 
         IReadOnlyList<DataSourceVariableDetails> variables = (await DetailsAsync(id)).Variables;
@@ -261,7 +265,9 @@ public sealed class DataSourceSetupTests : IAsyncDisposable
     {
         DataSourceId id = (await CreateAsync()).Value;
 
-        Result<int> added = await _host.SendAsync(new AddDataSourceVariablesCommand(id, [new("Machine1.Temperature")]));
+        Result<int> added = await _host.SendAsync(
+            new AddOpcUaDataSourceVariablesCommand(id, [new("Machine1.Temperature")])
+        );
 
         Assert.Equal(ResultStatus.Invalid, added.Status);
         Assert.Empty((await DetailsAsync(id)).Variables);
@@ -271,7 +277,7 @@ public sealed class DataSourceSetupTests : IAsyncDisposable
     public async Task RemoveVariable_RemovesOnlyThatVariable()
     {
         DataSourceId id = (await CreateAsync()).Value;
-        await _host.SendAsync(new AddDataSourceVariablesCommand(id, [new("ns=2;s=A"), new("ns=2;s=B")]));
+        await _host.SendAsync(new AddOpcUaDataSourceVariablesCommand(id, [new("ns=2;s=A"), new("ns=2;s=B")]));
         DataSourceVariableId a = (await DetailsAsync(id)).Variables.Single(v => v.Path == "ns=2;s=A").Id;
 
         Result removed = await _host.SendAsync(new RemoveDataSourceVariableCommand(id, a));
@@ -284,7 +290,7 @@ public sealed class DataSourceSetupTests : IAsyncDisposable
     public async Task Delete_RemovesSourceWithVariables()
     {
         DataSourceId id = (await CreateAsync()).Value;
-        await _host.SendAsync(new AddDataSourceVariablesCommand(id, [new("ns=2;s=A")]));
+        await _host.SendAsync(new AddOpcUaDataSourceVariablesCommand(id, [new("ns=2;s=A")]));
 
         Result deleted = await _host.SendAsync(new DeleteDataSourceCommand(id));
 
@@ -322,7 +328,7 @@ public sealed class DataSourceSetupTests : IAsyncDisposable
     public async Task List_ShowsVariableCountAndRoutes()
     {
         DataSourceId id = (await CreateAsync()).Value;
-        await _host.SendAsync(new AddDataSourceVariablesCommand(id, [new("ns=2;s=A"), new("ns=2;s=B")]));
+        await _host.SendAsync(new AddOpcUaDataSourceVariablesCommand(id, [new("ns=2;s=A"), new("ns=2;s=B")]));
         MqttDataTarget target = MqttDataTarget.Create(
             "Broker",
             MqttDataTargetConfiguration.Create(new Uri("mqtt://broker"), [MqttTopicLevel.Path])

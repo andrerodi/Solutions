@@ -1,6 +1,6 @@
 @implements IAsyncDisposable
 @using AndRod.Solutions.Application.DataSources
-@using AndRod.Solutions.Application.DataSources.AddDataSourceVariables
+@using AndRod.Solutions.Application.DataSources.AddOpcUaDataSourceVariables
 @using AndRod.Solutions.Application.DataSources.AddS7PlusDataSourceVariables
 @using AndRod.Solutions.Application.DataSources.GetDataSources
 @using AndRod.Solutions.Application.DataSources.GetOpcUaDataSource
@@ -207,7 +207,7 @@
             return added.Map(outcome => outcome.Warning);
         }
 
-        Result<int> addedOpcUa = await Mediator.SendAsync(new AddDataSourceVariablesCommand(Id, [variable]));
+        Result<int> addedOpcUa = await Mediator.SendAsync(new AddOpcUaDataSourceVariablesCommand(Id, [variable]));
 
         return addedOpcUa.Map(_ => (string?)null);
     }

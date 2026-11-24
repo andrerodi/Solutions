@@ -2,7 +2,7 @@ using AndRod.Solutions.Base.Domain.ValueObjects;
 using Ardalis.Result;
 using FluentValidation;
 
-namespace AndRod.Solutions.Application.DataSources;
+namespace AndRod.Solutions.Application.DataSources.OpcUa;
 
 /// <summary>Request rules and login handling shared by the OPC UA data source commands.</summary>
 internal static class OpcUaLogin

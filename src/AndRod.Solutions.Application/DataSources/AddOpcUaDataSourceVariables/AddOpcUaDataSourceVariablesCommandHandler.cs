@@ -7,13 +7,13 @@ using FluentValidation.Results;
 using Mediator;
 using Microsoft.EntityFrameworkCore;
 
-namespace AndRod.Solutions.Application.DataSources.AddDataSourceVariables;
+namespace AndRod.Solutions.Application.DataSources.AddOpcUaDataSourceVariables;
 
-internal sealed class AddDataSourceVariablesCommandHandler(IAppDbContext db, IValidator<OpcUaDataSource> validator)
-    : ICommandHandler<AddDataSourceVariablesCommand, Result<int>>
+internal sealed class AddOpcUaDataSourceVariablesCommandHandler(IAppDbContext db, IValidator<OpcUaDataSource> validator)
+    : ICommandHandler<AddOpcUaDataSourceVariablesCommand, Result<int>>
 {
     public async ValueTask<Result<int>> Handle(
-        AddDataSourceVariablesCommand command,
+        AddOpcUaDataSourceVariablesCommand command,
         CancellationToken cancellationToken
     )
     {

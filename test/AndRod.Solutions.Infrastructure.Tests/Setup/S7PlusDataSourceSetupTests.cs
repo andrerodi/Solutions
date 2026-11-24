@@ -1,4 +1,4 @@
-using AndRod.Solutions.Application.DataSources.AddDataSourceVariables;
+using AndRod.Solutions.Application.DataSources;
 using AndRod.Solutions.Application.DataSources.AddS7PlusDataSourceVariables;
 using AndRod.Solutions.Application.DataSources.CreateS7PlusDataSource;
 using AndRod.Solutions.Application.DataSources.GetDataSources;
