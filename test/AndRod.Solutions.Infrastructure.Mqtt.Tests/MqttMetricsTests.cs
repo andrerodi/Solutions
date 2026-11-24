@@ -1,5 +1,6 @@
 using System.Diagnostics.Metrics;
 using AndRod.Solutions.Application.DataPoints;
+using AndRod.Solutions.Base.Telemetry;
 using AndRod.Solutions.Domain.DataPoints;
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataTargets.Mqtt;
@@ -9,7 +10,6 @@ using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Logging.Abstractions;
 using MQTTnet;
 using NSubstitute;
-using AndRod.Solutions.Base.Telemetry;
 
 namespace AndRod.Solutions.Infrastructure.Mqtt.Tests;
 
@@ -97,7 +97,10 @@ public sealed class MqttMetricsTests : IDisposable
 
         CollectedMeasurement<long> measurement = Assert.Single(failed.GetMeasurementSnapshot());
         Assert.Equal(3, measurement.Value);
-        Assert.Equal(nameof(MqttClientPublishReasonCode.NotAuthorized), measurement.Tags[MetricConventions.TAG_ERROR_TYPE]);
+        Assert.Equal(
+            nameof(MqttClientPublishReasonCode.NotAuthorized),
+            measurement.Tags[MetricConventions.TAG_ERROR_TYPE]
+        );
     }
 
     [Fact]

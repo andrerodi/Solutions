@@ -27,7 +27,9 @@ public class DataSourceConnectorProviderTests
     [Fact]
     public void Create_WithoutMatchingFactory_ReturnsError()
     {
-        Result<IDataSourceConnector> result = new DataSourceConnectorProvider([Factory(canCreate: false)]).Create(_source);
+        Result<IDataSourceConnector> result = new DataSourceConnectorProvider([Factory(canCreate: false)]).Create(
+            _source
+        );
 
         Assert.Equal(ResultStatus.Error, result.Status);
         Assert.Contains(nameof(OpcUaDataSource), result.Errors.Single());

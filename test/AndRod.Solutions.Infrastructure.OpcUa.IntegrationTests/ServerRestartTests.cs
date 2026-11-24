@@ -73,7 +73,10 @@ public sealed class ServerRestartTests : IAsyncLifetime
         ushort indexBefore = _server.NodeManager.TestNamespaceIndex;
 
         await _server.RestartAsync(
-            _server.Options with { NamespaceUrisBefore = ["urn:androd:solutions:another-model"] },
+            _server.Options with
+            {
+                NamespaceUrisBefore = ["urn:androd:solutions:another-model"],
+            },
             Ct
         );
         // The data source path uses the namespace URI, which now resolves to another index.
@@ -102,7 +105,10 @@ public sealed class ServerRestartTests : IAsyncLifetime
         );
 
         await _server.RestartAsync(
-            _server.Options with { NamespaceUrisBefore = ["urn:androd:solutions:another-model"] },
+            _server.Options with
+            {
+                NamespaceUrisBefore = ["urn:androd:solutions:another-model"],
+            },
             Ct
         );
         await _client.Logs.WaitForAsync(SESSION_OUTDATED);

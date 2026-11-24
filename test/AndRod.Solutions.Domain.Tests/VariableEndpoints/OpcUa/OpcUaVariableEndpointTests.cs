@@ -8,16 +8,16 @@ public class OpcUaVariableEndpointTests
     [Fact]
     public void Create_SetsPath()
     {
-        Assert.Equal(
-            Builders.VALID_OPC_UA_PATH,
-            OpcUaDataSourceVariable.Create(Builders.VALID_OPC_UA_PATH).Path
-        );
+        Assert.Equal(Builders.VALID_OPC_UA_PATH, OpcUaDataSourceVariable.Create(Builders.VALID_OPC_UA_PATH).Path);
     }
 
     [Fact]
     public void Create_WithName_UsesTrimmedName()
     {
-        Assert.Equal("Temperature", OpcUaDataSourceVariable.Create("ns=2;s=Machine1.Temperature", " Temperature ").Name);
+        Assert.Equal(
+            "Temperature",
+            OpcUaDataSourceVariable.Create("ns=2;s=Machine1.Temperature", " Temperature ").Name
+        );
     }
 
     [Theory]

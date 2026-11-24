@@ -10,9 +10,7 @@ internal sealed class GetRouteQueryHandler(IAppDbContext db) : IQueryHandler<Get
 {
     public async ValueTask<Result<RouteDetails>> Handle(GetRouteQuery query, CancellationToken cancellationToken)
     {
-        Route? route = await db
-            .Routes.AsNoTracking()
-            .SingleOrDefaultAsync(r => r.Id == query.Id, cancellationToken);
+        Route? route = await db.Routes.AsNoTracking().SingleOrDefaultAsync(r => r.Id == query.Id, cancellationToken);
 
         return route is null
             ? Result.NotFound($"Route '{query.Id}' does not exist.")

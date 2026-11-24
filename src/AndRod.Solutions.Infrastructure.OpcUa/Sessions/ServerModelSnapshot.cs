@@ -76,10 +76,7 @@ internal sealed record ServerModelSnapshot(
             cancellationToken
         );
 
-        if (
-            !StatusCode.IsGood(results[0].StatusCode)
-            || ToObject(results[0]) is not string[] namespaceUris
-        )
+        if (!StatusCode.IsGood(results[0].StatusCode) || ToObject(results[0]) is not string[] namespaceUris)
         {
             throw new ServiceResultException(
                 StatusCodes.BadUnexpectedError,
@@ -119,7 +116,10 @@ internal sealed record ServerModelSnapshot(
             definitions[id] = definition;
         }
 
-        return this with { DataTypeDefinitions = definitions };
+        return this with
+        {
+            DataTypeDefinitions = definitions,
+        };
     }
 
     /// <summary>
@@ -172,8 +172,8 @@ internal sealed record ServerModelSnapshot(
         return ToObject(value) switch
         {
             IEncodeable encodeable => encodeable,
-            ExtensionObject extensionObject
-                when extensionObject.TryGetValue(out IEncodeable? body, messageContext) => body,
+            ExtensionObject extensionObject when extensionObject.TryGetValue(out IEncodeable? body, messageContext) =>
+                body,
             _ => null,
         };
     }

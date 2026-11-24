@@ -25,8 +25,7 @@ public abstract class ValueObject : IEquatable<ValueObject>
             return true;
         }
 
-        return GetType() == other.GetType()
-            && GetEqualityComponents().SequenceEqual(other.GetEqualityComponents());
+        return GetType() == other.GetType() && GetEqualityComponents().SequenceEqual(other.GetEqualityComponents());
     }
 
     public override bool Equals(object? obj)

@@ -8,9 +8,7 @@ internal static class Builders
 {
     public const string VALID_OPC_UA_PATH = "ns=2;s=Line1.Temperature";
 
-    public static OpcUaDataSourceConfiguration OpcUaConfiguration(
-        string url = "opc.tcp://plc-01.local:4840"
-    ) =>
+    public static OpcUaDataSourceConfiguration OpcUaConfiguration(string url = "opc.tcp://plc-01.local:4840") =>
         OpcUaDataSourceConfiguration.Create(
             new Uri(url, UriKind.RelativeOrAbsolute),
             "Basic256Sha256",
@@ -27,12 +25,7 @@ internal static class Builders
         string url = RABBIT_MQ_URL,
         string exchange = "telemetry",
         string routingKey = "line1.temperature"
-    ) =>
-        RabbitMqDataTargetConfiguration.Create(
-            new Uri(url, UriKind.RelativeOrAbsolute),
-            exchange,
-            routingKey
-        );
+    ) => RabbitMqDataTargetConfiguration.Create(new Uri(url, UriKind.RelativeOrAbsolute), exchange, routingKey);
 
     public static RabbitMqDataTarget RabbitMqTarget(string name = "Plant Broker") =>
         RabbitMqDataTarget.Create(name, RabbitMqConfiguration());

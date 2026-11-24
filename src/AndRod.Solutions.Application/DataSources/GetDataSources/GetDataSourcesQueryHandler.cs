@@ -1,6 +1,7 @@
 using AndRod.Solutions.Application.Persistence;
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
+using AndRod.Solutions.Domain.DataSources.S7Plus;
 using Mediator;
 using Microsoft.EntityFrameworkCore;
 
@@ -40,7 +41,8 @@ internal sealed class GetDataSourcesQueryHandler(IAppDbContext db)
     private static string Kind(DataSource source) =>
         source switch
         {
-            OpcUaDataSource => "OPC UA",
+            OpcUaDataSource => DataSourceKinds.OPC_UA,
+            S7PlusDataSource => DataSourceKinds.S7_PLUS,
             _ => source.GetType().Name,
         };
 
@@ -48,6 +50,7 @@ internal sealed class GetDataSourcesQueryHandler(IAppDbContext db)
         source switch
         {
             OpcUaDataSource opcUa => opcUa.Configuration.EndpointUrl.ToString(),
+            S7PlusDataSource s7 => s7.Configuration.Host,
             _ => "",
         };
 }

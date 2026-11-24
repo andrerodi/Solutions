@@ -1,6 +1,8 @@
 using AndRod.Solutions.Application.DataPoints;
 using AndRod.Solutions.Application.DataSources;
+using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
+using AndRod.Solutions.Domain.DataSources.S7Plus;
 using Ardalis.Result;
 
 namespace AndRod.Solutions.Web.Browsing;
@@ -8,17 +10,57 @@ namespace AndRod.Solutions.Web.Browsing;
 /// <summary>An address space as browsed, with how large it is and how long the browse took.</summary>
 public sealed record AddressSpaceSnapshot(DataSourceBrowseResult Result, int NodeCount, TimeSpan Duration);
 
-/// <summary>Browses one OPC UA server and reads single nodes of it.</summary>
+/// <summary>Browses one server or PLC of any protocol and reads single nodes of it.</summary>
 /// <remarks>
 /// The last browse is kept, so opening the browser again does not browse a large address space again. The browse
 /// connection stays open until this is disposed.
 /// </remarks>
-/// <param name="configuration">The server and login.</param>
-public sealed class OpcUaAddressSpace(
+/// <param name="endpoint">The server or PLC, for display.</param>
+/// <param name="createSource">
+/// Creates a data source with the server and login: without variables for <c>null</c> (to browse), else whose only
+/// variable is the given node (to read it).
+/// </param>
+public sealed class DataSourceAddressSpace(
     DataSourceConnectorProvider connectorProvider,
-    OpcUaDataSourceConfiguration configuration
+    string endpoint,
+    Func<DataSourceNode?, DataSource> createSource
 ) : IAsyncDisposable
 {
+    /// <summary>Browses an OPC UA server.</summary>
+    public static DataSourceAddressSpace ForOpcUa(
+        DataSourceConnectorProvider connectorProvider,
+        OpcUaDataSourceConfiguration configuration
+    ) => new(connectorProvider, configuration.EndpointUrl.ToString(), node =>
+        {
+            OpcUaDataSource source = OpcUaDataSource.Create(node is null ? "Web browser" : "Web reader", configuration);
+
+            if (node is not null)
+            {
+                source.AddVariableEndpoint(OpcUaDataSourceVariable.Create(node.Path, node.Name));
+            }
+
+            return source;
+        });
+
+    /// <summary>Browses an S7comm-Plus PLC.</summary>
+    public static DataSourceAddressSpace ForS7Plus(
+        DataSourceConnectorProvider connectorProvider,
+        S7PlusDataSourceConfiguration configuration
+    ) => new(connectorProvider, configuration.Host, node =>
+        {
+            S7PlusDataSource source = S7PlusDataSource.Create(
+                node is null ? "Web browser" : "Web reader",
+                configuration
+            );
+
+            if (node is not null)
+            {
+                source.AddVariableEndpoint(S7PlusDataSourceVariable.Create(node.Path, node.Name));
+            }
+
+            return source;
+        });
+
     /// <summary>
     /// Serializes browsing with itself and with <see cref="DisposeAsync"/>. Not disposed: a browse still waiting for it
     /// must not fail with an <see cref="ObjectDisposedException"/>, and it holds no unmanaged resources unless its
@@ -36,7 +78,7 @@ public sealed class OpcUaAddressSpace(
     private IDataSourceConnector? _browser;
 
     /// <summary>The endpoint, for display.</summary>
-    public string EndpointUrl => configuration.EndpointUrl.ToString();
+    public string Endpoint => endpoint;
 
     /// <summary>The last successful browse, or <c>null</c> if there was none yet.</summary>
     public AddressSpaceSnapshot? Last { get; private set; }
@@ -80,9 +122,7 @@ public sealed class OpcUaAddressSpace(
                 }
 
                 // Browsing needs no variables; connectors to the same server share one session.
-                Result<IDataSourceConnector> created = connectorProvider.Create(
-                    OpcUaDataSource.Create("Web browser", configuration)
-                );
+                Result<IDataSourceConnector> created = connectorProvider.Create(createSource(null));
 
                 if (!created.IsSuccess)
                 {
@@ -147,10 +187,7 @@ public sealed class OpcUaAddressSpace(
         ArgumentNullException.ThrowIfNull(node);
 
         // As the application will: a data source whose only variable is the node.
-        OpcUaDataSource source = OpcUaDataSource.Create("Web reader", configuration);
-        source.AddVariableEndpoint(OpcUaDataSourceVariable.Create(node.Path, node.Name));
-
-        Result<IDataSourceConnector> created = connectorProvider.Create(source);
+        Result<IDataSourceConnector> created = connectorProvider.Create(createSource(node));
 
         if (!created.IsSuccess)
         {

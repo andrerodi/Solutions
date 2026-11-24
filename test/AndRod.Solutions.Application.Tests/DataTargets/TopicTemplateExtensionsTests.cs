@@ -23,14 +23,9 @@ public class TopicTemplateExtensionsTests
     [Fact]
     public void Render_FillsInDataPointValues()
     {
-        string topic = TopicTemplate
-            .Parse("plant/{sourceId}/{variableId}/{path}")
-            .Render(DataPoint, v => v);
+        string topic = TopicTemplate.Parse("plant/{sourceId}/{variableId}/{path}").Render(DataPoint, v => v);
 
-        Assert.Equal(
-            $"plant/{DataPoint.SourceId.Value}/{DataPoint.VariableId.Value}/ns=2;s=Line1/Temp",
-            topic
-        );
+        Assert.Equal($"plant/{DataPoint.SourceId.Value}/{DataPoint.VariableId.Value}/ns=2;s=Line1/Temp", topic);
     }
 
     [Fact]

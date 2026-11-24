@@ -104,12 +104,9 @@ public sealed class MqttDataTargetConfiguration : DataTargetConfiguration
     public const char TopicLevelSeparator = '/';
 }
 
-internal sealed class MqttDataTargetConfigurationValidator
-    : AbstractValidator<MqttDataTargetConfiguration>
+internal sealed class MqttDataTargetConfigurationValidator : AbstractValidator<MqttDataTargetConfiguration>
 {
-    public MqttDataTargetConfigurationValidator(
-        IValidator<DataTargetConfiguration> dataTargetConfigurationValidator
-    )
+    public MqttDataTargetConfigurationValidator(IValidator<DataTargetConfiguration> dataTargetConfigurationValidator)
     {
         Include(dataTargetConfigurationValidator);
 
@@ -143,19 +140,11 @@ internal sealed class MqttDataTargetConfigurationValidator
 
 internal sealed class MqttTopicLevelValidator : AbstractValidator<MqttTopicLevel>
 {
-    private static readonly char[] ReservedChars =
-    [
-        MqttDataTargetConfiguration.TopicLevelSeparator,
-        '+',
-        '#',
-        '\0',
-    ];
+    private static readonly char[] ReservedChars = [MqttDataTargetConfiguration.TopicLevelSeparator, '+', '#', '\0'];
 
     public MqttTopicLevelValidator()
     {
-        RuleFor(x => x.Kind)
-            .IsInEnum()
-            .WithMessage("Topic level kind '{PropertyValue}' is unknown.");
+        RuleFor(x => x.Kind).IsInEnum().WithMessage("Topic level kind '{PropertyValue}' is unknown.");
 
         When(
             x => x.Kind == MqttTopicLevelKind.Text,

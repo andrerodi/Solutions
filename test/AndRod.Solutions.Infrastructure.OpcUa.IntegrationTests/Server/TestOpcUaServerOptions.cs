@@ -24,8 +24,7 @@ internal sealed record TestOpcUaServerOptions
         ValueRanks.OneDimension
     );
 
-    public IReadOnlyList<TestVariable> Variables { get; init; } =
-        [Temperature, Running, Counter, State, Setpoints];
+    public IReadOnlyList<TestVariable> Variables { get; init; } = [Temperature, Running, Counter, State, Setpoints];
 
     /// <summary>
     /// Namespaces registered before the test namespace, which moves the test namespace to a higher index, as

@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.DataProtection;
-using Secret = AndRod.Solutions.Base.Domain.ValueObjects.Secret;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using Secret = AndRod.Solutions.Base.Domain.ValueObjects.Secret;
 
 namespace AndRod.Solutions.Infrastructure.Persistence.Secrets;
 

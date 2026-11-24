@@ -15,7 +15,15 @@ public class ServerModelSnapshotTests
         {
             BaseDataType = DataTypeIds.Structure,
             StructureType = StructureType.Structure,
-            Fields = [.. fields.Select(f => new StructureField { Name = f.Name, DataType = f.DataType, ValueRank = -1 })],
+            Fields =
+            [
+                .. fields.Select(f => new StructureField
+                {
+                    Name = f.Name,
+                    DataType = f.DataType,
+                    ValueRank = -1,
+                }),
+            ],
         };
     }
 
@@ -31,10 +39,7 @@ public class ServerModelSnapshotTests
     public void FindDifference_SameModel_IsNull()
     {
         ServerModelSnapshot before = Snapshot(Namespaces, (MachineState, Structure(("Speed", DataTypeIds.Double))));
-        ServerModelSnapshot after = Snapshot(
-            [.. Namespaces],
-            (MachineState, Structure(("Speed", DataTypeIds.Double)))
-        );
+        ServerModelSnapshot after = Snapshot([.. Namespaces], (MachineState, Structure(("Speed", DataTypeIds.Double))));
 
         Assert.Null(before.FindDifference(after));
     }

@@ -26,14 +26,16 @@ public sealed class PartnersHealthCheck(PartnerHealthChecker checker) : IHealthC
             .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(
                 p => $"{(p.Kind == PartnerKind.DataSource ? "source" : "target")}:{p.Id}",
-                p => (object)new
-                {
-                    kind = p.Kind.ToString(),
-                    name = p.Name,
-                    status = p.Status.ToString(),
-                    description = p.Description,
-                    checkedAt = p.CheckedAt,
-                }
+                p =>
+                    (object)
+                        new
+                        {
+                            kind = p.Kind.ToString(),
+                            name = p.Name,
+                            status = p.Status.ToString(),
+                            description = p.Description,
+                            checkedAt = p.CheckedAt,
+                        }
             );
 
         if (checker.LastCheckedAt is null)

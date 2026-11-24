@@ -43,9 +43,7 @@ internal sealed class TestNodeManager : CustomNodeManager2
     /// <summary>The index of <see cref="TestOpcUaServer.NAMESPACE_URI"/> in the server's namespace table.</summary>
     public ushort TestNamespaceIndex => NamespaceIndexes[^1];
 
-    public override void CreateAddressSpace(
-        IDictionary<NodeId, IList<IReference>> externalReferences
-    )
+    public override void CreateAddressSpace(IDictionary<NodeId, IList<IReference>> externalReferences)
     {
         lock (Lock)
         {
@@ -110,14 +108,10 @@ internal sealed class TestNodeManager : CustomNodeManager2
     /// Every client session also has one subscription of its own, for the model change events it tracks
     /// (<c>WithModelChangeTracking</c> in <c>OpcUaClient</c>); those are not counted.
     /// </remarks>
-    public int DataSourceSubscriptionCount =>
-        Server.SubscriptionManager.GetSubscriptions().Count - SessionCount;
+    public int DataSourceSubscriptionCount => Server.SubscriptionManager.GetSubscriptions().Count - SessionCount;
 
     /// <summary>See <see cref="TestOpcUaServerOptions.IncompleteStructure"/>.</summary>
-    private void AddIncompleteStructure(
-        FolderState folder,
-        IDictionary<NodeId, IList<IReference>> externalReferences
-    )
+    private void AddIncompleteStructure(FolderState folder, IDictionary<NodeId, IList<IReference>> externalReferences)
     {
         const string typeName = "PositionDataType";
         NodeId typeId = new(typeName, TestNamespaceIndex);
@@ -138,21 +132,25 @@ internal sealed class TestNodeManager : CustomNodeManager2
                     StructureType = StructureType.Structure,
                     Fields =
                     [
-                        new StructureField { Name = "X", DataType = DataTypeIds.Double, ValueRank = ValueRanks.Scalar },
-                        new StructureField { Name = "Y", DataType = DataTypeIds.Double, ValueRank = ValueRanks.Scalar },
+                        new StructureField
+                        {
+                            Name = "X",
+                            DataType = DataTypeIds.Double,
+                            ValueRank = ValueRanks.Scalar,
+                        },
+                        new StructureField
+                        {
+                            Name = "Y",
+                            DataType = DataTypeIds.Double,
+                            ValueRank = ValueRanks.Scalar,
+                        },
                     ],
                 },
                 copy: false
             ),
         };
         dataType.AddReference(ReferenceTypeIds.HasEncoding, false, encodingId);
-        AddExternalReference(
-            DataTypeIds.Structure,
-            ReferenceTypeIds.HasSubtype,
-            false,
-            typeId,
-            externalReferences
-        );
+        AddExternalReference(DataTypeIds.Structure, ReferenceTypeIds.HasSubtype, false, typeId, externalReferences);
 
         BaseObjectState encoding = new(null)
         {

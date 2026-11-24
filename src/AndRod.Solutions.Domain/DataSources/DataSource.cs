@@ -59,8 +59,7 @@ public abstract class DataSource : AggregateRoot<DataSourceId>
     /// <summary>
     /// Gets the collection of variable endpoints associated with this endpoint source.
     /// </summary>
-    public IReadOnlyCollection<DataSourceVariable> VariableEndpoints =>
-        _variableEndpoints.AsReadOnly();
+    public IReadOnlyCollection<DataSourceVariable> VariableEndpoints => _variableEndpoints.AsReadOnly();
 
     /// <summary>
     /// Adds a new <see cref="DataSourceVariable"/> to the collection of variable endpoints.
@@ -123,14 +122,10 @@ internal sealed class DataSourceValidator : AbstractValidator<DataSource>
             .WithMessage("Name must not exceed 100 characters.")
             // Only allow alphanumeric characters, spaces, hyphens, and underscores
             .Matches("^[a-zA-Z0-9 _-]+$")
-            .WithMessage(
-                "Name can only contain alphanumeric characters, spaces, hyphens, and underscores."
-            )
+            .WithMessage("Name can only contain alphanumeric characters, spaces, hyphens, and underscores.")
             // Maximum of 1 consecutive space, hyphen, or underscore
             .Matches("^(?!.*[ _-]{2,}).*$")
-            .WithMessage(
-                "Name must not contain more than one consecutive space, hyphen, or underscore."
-            )
+            .WithMessage("Name must not contain more than one consecutive space, hyphen, or underscore.")
             // Cannot start or end with a space, hyphen, or underscore
             .Matches("^(?![ _-])(.*?)(?<![ _-])$")
             .WithMessage("Name must not start or end with a space, hyphen, or underscore.");
@@ -138,9 +133,7 @@ internal sealed class DataSourceValidator : AbstractValidator<DataSource>
         RuleFor(x => x.VariableEndpoints)
             .NotNull()
             .WithMessage("Variable endpoints collection must not be null.")
-            .ForEach(variableEndpoint =>
-                variableEndpoint.SetValidator(DataSourceVariableValidator.Instance)
-            );
+            .ForEach(variableEndpoint => variableEndpoint.SetValidator(DataSourceVariableValidator.Instance));
 
         RuleFor(x => x.VariableEndpoints)
             // Variable endpoints must not be null
@@ -156,15 +149,11 @@ internal sealed class DataSourceValidator : AbstractValidator<DataSource>
 /// <summary>
 /// Raised when a new <see cref="DataSourceVariable"/> is added to a <see cref="DataSource"/>.
 /// </summary>
-internal sealed record DataSourceVariableAddedDomainEvent(
-    DataSourceId SourceId,
-    DataSourceVariableId VariableId
-) : DomainEvent;
+internal sealed record DataSourceVariableAddedDomainEvent(DataSourceId SourceId, DataSourceVariableId VariableId)
+    : DomainEvent;
 
 /// <summary>
 /// Raised when a <see cref="DataSourceVariable"/> is removed from a <see cref="DataSource"/>.
 /// </summary>
-internal sealed record DataSourceVariableRemovedDomainEvent(
-    DataSourceId SourceId,
-    DataSourceVariableId VariableId
-) : DomainEvent;
+internal sealed record DataSourceVariableRemovedDomainEvent(DataSourceId SourceId, DataSourceVariableId VariableId)
+    : DomainEvent;

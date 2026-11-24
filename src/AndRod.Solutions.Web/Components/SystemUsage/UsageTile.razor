@@ -1,0 +1,33 @@
+@* One current value of the system page: a label, the value, a line of detail and an icon colored by its state. *@
+
+<MudPaper Outlined Class="pa-4" Style="height: 100%">
+    <MudStack Row AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+        <MudStack Spacing="0">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">@Label</MudText>
+            <MudText Typo="Typo.h5" Color="Color">@(Value ?? "–")</MudText>
+            @if (Detail is not null)
+            {
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@Detail</MudText>
+            }
+        </MudStack>
+        <MudIcon Icon="@Icon" Color="Color" Size="Size.Large" />
+    </MudStack>
+</MudPaper>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = "";
+
+    /// <summary>Shown as a dash when <c>null</c>: not measured (yet) or not supported on this OS.</summary>
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public string? Detail { get; set; }
+
+    [Parameter]
+    public Color Color { get; set; } = Color.Default;
+
+    [Parameter, EditorRequired]
+    public string Icon { get; set; } = "";
+}

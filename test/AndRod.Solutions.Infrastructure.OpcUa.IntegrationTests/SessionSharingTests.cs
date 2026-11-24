@@ -151,10 +151,7 @@ public sealed class SessionSharingTests : IAsyncLifetime
         await second.DisconnectAsync(Ct);
 
         Assert.Equal(0, _client.OpcUaClient.SessionCount);
-        await TestWait.UntilAsync(
-            () => _server.NodeManager.SessionCount == 0,
-            "the server closed the session"
-        );
+        await TestWait.UntilAsync(() => _server.NodeManager.SessionCount == 0, "the server closed the session");
     }
 
     private static string[] Paths => [TestOpcUaServer.PathOf(TestOpcUaServerOptions.Temperature)];

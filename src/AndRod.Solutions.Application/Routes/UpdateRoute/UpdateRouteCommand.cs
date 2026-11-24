@@ -24,16 +24,10 @@ internal sealed class UpdateRouteCommandValidator : AbstractValidator<UpdateRout
     {
         RuleFor(x => x.Name).NotEmpty().WithMessage("Route name must not be empty.");
 
-        RuleFor(x => x.SourceId)
-            .Must(id => id.IsInitialized())
-            .WithMessage("Route source is required.");
+        RuleFor(x => x.SourceId).Must(id => id.IsInitialized()).WithMessage("Route source is required.");
 
-        RuleFor(x => x.TargetIds)
-            .NotEmpty()
-            .WithMessage("Route must have at least one target.");
+        RuleFor(x => x.TargetIds).NotEmpty().WithMessage("Route must have at least one target.");
 
-        RuleForEach(x => x.TargetIds)
-            .Must(id => id.IsInitialized())
-            .WithMessage("Route target is required.");
+        RuleForEach(x => x.TargetIds).Must(id => id.IsInitialized()).WithMessage("Route target is required.");
     }
 }

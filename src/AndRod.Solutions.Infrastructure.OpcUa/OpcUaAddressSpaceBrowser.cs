@@ -90,11 +90,7 @@ internal static class OpcUaAddressSpaceBrowser
                 if (i < errors.Count && ServiceResult.IsBad(errors[i]))
                 {
                     // One node that cannot be browsed (e.g. no access) must not hide the rest of the server.
-                    logger.LogWarning(
-                        "Could not browse OPC UA node {NodeId}: {Error}",
-                        parent.NodeId,
-                        errors[i]
-                    );
+                    logger.LogWarning("Could not browse OPC UA node {NodeId}: {Error}", parent.NodeId, errors[i]);
                     continue;
                 }
 
@@ -186,11 +182,11 @@ internal static class OpcUaAddressSpaceBrowser
             int offset = i * VariableAttributes.Length;
 
             variable.DataTypeId = ValueOf(results[offset]) is NodeId dataTypeId ? dataTypeId : NodeId.Null;
-            variable.IsArray = ValueOf(results[offset + 1]) is int valueRank && valueRank >= ValueRanks.OneOrMoreDimensions;
+            variable.IsArray =
+                ValueOf(results[offset + 1]) is int valueRank && valueRank >= ValueRanks.OneOrMoreDimensions;
             // Without a readable access level, let the user try: the read reports a bad value if not allowed.
             variable.IsReadable =
-                ValueOf(results[offset + 2]) is not byte accessLevel
-                || (accessLevel & AccessLevels.CurrentRead) != 0;
+                ValueOf(results[offset + 2]) is not byte accessLevel || (accessLevel & AccessLevels.CurrentRead) != 0;
         }
 
         NodeId[] dataTypeIds = [.. variables.Select(v => v.DataTypeId).Where(id => !id.IsNull).Distinct()];
@@ -223,13 +219,7 @@ internal static class OpcUaAddressSpaceBrowser
         }
 
         IReadOnlyList<DataValue> results = await session.ReadInChunksAsync(
-            [
-                .. dataTypeIds.Select(id => new ReadValueId
-                {
-                    NodeId = id,
-                    AttributeId = Attributes.DisplayName,
-                }),
-            ],
+            [.. dataTypeIds.Select(id => new ReadValueId { NodeId = id, AttributeId = Attributes.DisplayName })],
             TimestampsToReturn.Neither,
             cancellationToken
         );
@@ -266,9 +256,7 @@ internal static class OpcUaAddressSpaceBrowser
 
         string? uri = namespaceUris.GetString(nodeId.NamespaceIndex);
 
-        return uri is null
-            ? nodeId.ToString()
-            : new ExpandedNodeId(nodeId, uri).ToString();
+        return uri is null ? nodeId.ToString() : new ExpandedNodeId(nodeId, uri).ToString();
     }
 
     /// <summary>A node found while browsing, before it is turned into a <see cref="DataSourceNode"/>.</summary>

@@ -54,26 +54,18 @@ public class OpcUaEndpointSourceConfigurationTests
     [Fact]
     public void Create_NullUserName_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() =>
-            OpcUaDataSourceConfiguration.Create(Url, "None", null!, Password)
-        );
+        Assert.Throws<ArgumentNullException>(() => OpcUaDataSourceConfiguration.Create(Url, "None", null!, Password));
     }
 
     [Fact]
     public void Create_NullPassword_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() =>
-            OpcUaDataSourceConfiguration.Create(Url, "None", "operator", null!)
-        );
+        Assert.Throws<ArgumentNullException>(() => OpcUaDataSourceConfiguration.Create(Url, "None", "operator", null!));
     }
 
     [Fact]
     public void Create_AssignsInitializedId()
     {
-        Assert.True(
-            OpcUaDataSourceConfiguration
-                .Create(Url, "None", "operator", Password)
-                .Id.IsInitialized()
-        );
+        Assert.True(OpcUaDataSourceConfiguration.Create(Url, "None", "operator", Password).Id.IsInitialized());
     }
 }

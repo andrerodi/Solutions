@@ -142,23 +142,26 @@ internal sealed class TestOpcUaServer : IAsyncDisposable
                 {
                     // Encrypts the password with the server certificate, as the endpoint itself is unsecured;
                     // servers reject passwords sent in plain text.
-                    o.ConfigureBuilder = builder => builder.AddUserTokenPolicy(
-                        new UserTokenPolicy(UserTokenType.UserName)
-                        {
-                            SecurityPolicyUri = SecurityPolicies.Basic256Sha256,
-                        }
-                    );
+                    o.ConfigureBuilder = builder =>
+                        builder.AddUserTokenPolicy(
+                            new UserTokenPolicy(UserTokenType.UserName)
+                            {
+                                SecurityPolicyUri = SecurityPolicies.Basic256Sha256,
+                            }
+                        );
                 }
             })
             .AddNodeManager(new NodeManagerFactory(this, options));
 
         // The hosted service starts the server in the background; this runs once it accepts connections.
         TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        server.AddStartupTask((_, _, _) =>
-        {
-            started.TrySetResult();
-            return ValueTask.CompletedTask;
-        });
+        server.AddStartupTask(
+            (_, _, _) =>
+            {
+                started.TrySetResult();
+                return ValueTask.CompletedTask;
+            }
+        );
 
         if (options.Users.Count > 0)
         {
@@ -199,8 +202,7 @@ internal sealed class TestOpcUaServer : IAsyncDisposable
         return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
-    private sealed class NodeManagerFactory(TestOpcUaServer owner, TestOpcUaServerOptions options)
-        : INodeManagerFactory
+    private sealed class NodeManagerFactory(TestOpcUaServer owner, TestOpcUaServerOptions options) : INodeManagerFactory
     {
         public ArrayOf<string> NamespacesUris => [.. TestNodeManager.NamespaceUrisOf(options)];
 

@@ -22,9 +22,7 @@ public static class DI
         services.TryAddSingleton<DataSourceConnectorProvider>();
         services.TryAddSingleton<DataTargetPublisherProvider>();
 
-        services.AddValidatorsFromAssemblyContaining<DataTargetPublisherProvider>(
-            includeInternalTypes: true
-        );
+        services.AddValidatorsFromAssemblyContaining<DataTargetPublisherProvider>(includeInternalTypes: true);
 
         // Read by the source generator at compile time, so the values must be literals.
         // Scoped: handlers use IAppDbContext, which is scoped to the request.

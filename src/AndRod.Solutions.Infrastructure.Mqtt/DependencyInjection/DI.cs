@@ -17,7 +17,9 @@ public static class DI
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<MqttMetrics>();
         // TryAddEnumerable: other protocols add their own factory; calling this twice does not add a duplicate.
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IDataTargetPublisherFactory, MqttDataTargetPublisherFactory>());
+        services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IDataTargetPublisherFactory, MqttDataTargetPublisherFactory>()
+        );
 
         return services;
     }

@@ -18,9 +18,7 @@ namespace AndRod.Solutions.Infrastructure.OpcUa.Sessions;
 /// its <c>Default Binary</c> encoding node. A definition the server filled in is passed through unchanged.
 /// </para>
 /// </remarks>
-internal sealed class CompletingComplexTypeResolver(IComplexTypeResolver inner)
-    : IComplexTypeResolver,
-        IDisposable
+internal sealed class CompletingComplexTypeResolver(IComplexTypeResolver inner) : IComplexTypeResolver, IDisposable
 {
     private static readonly string[] BinaryEncoding = [BrowseNames.DefaultBinary];
 
@@ -64,11 +62,8 @@ internal sealed class CompletingComplexTypeResolver(IComplexTypeResolver inner)
         ArrayOf<NodeId> encodings,
         ExpandedNodeId binaryEncodingId,
         ExpandedNodeId xmlEncodingId
-    )> BrowseForEncodingsAsync(
-        ExpandedNodeId nodeId,
-        string[] supportedEncodings,
-        CancellationToken ct = default
-    ) => _inner.BrowseForEncodingsAsync(nodeId, supportedEncodings, ct);
+    )> BrowseForEncodingsAsync(ExpandedNodeId nodeId, string[] supportedEncodings, CancellationToken ct = default) =>
+        _inner.BrowseForEncodingsAsync(nodeId, supportedEncodings, ct);
 
     public async Task<ArrayOf<INode>> LoadDataTypesAsync(
         ExpandedNodeId dataType,

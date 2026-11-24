@@ -11,20 +11,15 @@ namespace AndRod.Solutions.Application.DataTargets.CreateRabbitMqDataTarget;
 /// <param name="Exchange">The exchange; empty for the default exchange.</param>
 /// <param name="RoutingKey">The routing key; may contain placeholders such as <c>{path}</c>.</param>
 /// <returns>The id of the new data target.</returns>
-public sealed record CreateRabbitMqDataTargetCommand(
-    string Name,
-    string BrokerUrl,
-    string? Exchange,
-    string RoutingKey
-) : ICommand<Result<DataTargetId>>;
+public sealed record CreateRabbitMqDataTargetCommand(string Name, string BrokerUrl, string? Exchange, string RoutingKey)
+    : ICommand<Result<DataTargetId>>;
 
 internal sealed class CreateRabbitMqDataTargetCommandValidator : AbstractValidator<CreateRabbitMqDataTargetCommand>
 {
     public CreateRabbitMqDataTargetCommandValidator()
     {
         RuleFor(x => x.Name).NotEmpty().WithMessage("Name is required.");
-        RuleFor(x => x.BrokerUrl)
-            .MustBeBrokerUrl(RabbitMqDataTargetConfiguration.UriSchemes);
+        RuleFor(x => x.BrokerUrl).MustBeBrokerUrl(RabbitMqDataTargetConfiguration.UriSchemes);
         RuleFor(x => x.RoutingKey).NotEmpty().WithMessage("Routing key is required.");
     }
 }

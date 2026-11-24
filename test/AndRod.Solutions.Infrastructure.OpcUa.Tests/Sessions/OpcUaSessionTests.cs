@@ -6,9 +6,8 @@ namespace AndRod.Solutions.Infrastructure.OpcUa.Tests.Sessions;
 
 public class OpcUaSessionTests
 {
-    private static ModelChangedEventArgs Changes(
-        params ModelChange[] changes
-    ) => new(changes, requiresFullCacheInvalidation: false, namespaceTableRefreshed: false);
+    private static ModelChangedEventArgs Changes(params ModelChange[] changes) =>
+        new(changes, requiresFullCacheInvalidation: false, namespaceTableRefreshed: false);
 
     [Fact]
     public void IsStructuralChange_FullInvalidation_IsTrue()
@@ -39,7 +38,9 @@ public class OpcUaSessionTests
     {
         Assert.True(
             OpcUaSession.IsStructuralChange(
-                Changes(new ModelChange(ModelChangeVerb.NodeAdded, new NodeId(5001u, 2), ObjectTypeIds.DataTypeEncodingType))
+                Changes(
+                    new ModelChange(ModelChangeVerb.NodeAdded, new NodeId(5001u, 2), ObjectTypeIds.DataTypeEncodingType)
+                )
             )
         );
     }
@@ -61,7 +62,11 @@ public class OpcUaSessionTests
         Assert.False(
             OpcUaSession.IsStructuralChange(
                 Changes(
-                    new ModelChange(ModelChangeVerb.NodeAdded, new NodeId("Machine2.Speed", 2), VariableTypeIds.BaseDataVariableType),
+                    new ModelChange(
+                        ModelChangeVerb.NodeAdded,
+                        new NodeId("Machine2.Speed", 2),
+                        VariableTypeIds.BaseDataVariableType
+                    ),
                     new ModelChange(ModelChangeVerb.ReferenceAdded, new NodeId("Machine2", 2), NodeId.Null)
                 )
             )

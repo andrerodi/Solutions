@@ -59,7 +59,7 @@ public sealed class RouteRunnerTests : IAsyncDisposable
         connector.Push(first);
         connector.Push(second);
 
-        await WaitUntil(() => _publishers.For(_targetA).Published.Count == 2 && _publishers.For(_targetB).Published.Count == 2);
+        await WaitUntil(() => _publishers.PublishedTo(_targetA) == 2 && _publishers.PublishedTo(_targetB) == 2);
         Assert.Equal([first, second], _publishers.For(_targetA).Published);
         Assert.Equal([first, second], _publishers.For(_targetB).Published);
     }
@@ -75,7 +75,7 @@ public sealed class RouteRunnerTests : IAsyncDisposable
         DataPoint point = Point(1.0);
         connector.Push(point);
 
-        await WaitUntil(() => _publishers.For(_targetA).Published.Count == 1);
+        await WaitUntil(() => _publishers.PublishedTo(_targetA) == 1);
         Assert.Equal(3, _publishers.For(_targetA).ConnectCalls);
     }
 
@@ -90,7 +90,7 @@ public sealed class RouteRunnerTests : IAsyncDisposable
         DataPoint point = Point(1.0);
         second.Push(point);
 
-        await WaitUntil(() => _publishers.For(_targetA).Published.Count == 1);
+        await WaitUntil(() => _publishers.PublishedTo(_targetA) == 1);
         await WaitUntil(() => first.Disposed);
     }
 
@@ -103,7 +103,7 @@ public sealed class RouteRunnerTests : IAsyncDisposable
         FakeConnector connector = await _connectors.NextAsync();
         connector.Push(Point(1.0));
 
-        await WaitUntil(() => _publishers.For(_targetA).Published.Count == 1);
+        await WaitUntil(() => _publishers.PublishedTo(_targetA) == 1);
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public sealed class RouteRunnerTests : IAsyncDisposable
         Assert.True(first.Disposed);
         FakeConnector second = await _connectors.NextAsync();
         second.Push(Point(1.0));
-        await WaitUntil(() => _publishers.For(_targetB).Published.Count == 1);
+        await WaitUntil(() => _publishers.PublishedTo(_targetB) == 1);
     }
 
     [Fact]
@@ -172,7 +172,7 @@ public sealed class RouteRunnerTests : IAsyncDisposable
         connector.Push(bad);
         connector.Push(last);
 
-        await WaitUntil(() => _publishers.For(_targetA).Published.Count == 2 && _publishers.For(lenient).Published.Count == 3);
+        await WaitUntil(() => _publishers.PublishedTo(_targetA) == 2 && _publishers.PublishedTo(lenient) == 3);
         Assert.Equal([good, last], _publishers.For(_targetA).Published);
         Assert.Equal([good, uncertain, last], _publishers.For(lenient).Published);
     }
@@ -195,7 +195,7 @@ public sealed class RouteRunnerTests : IAsyncDisposable
         DataPoint bad = Point(1.0) with { Quality = DataQuality.Bad };
         connector.Push(bad);
 
-        await WaitUntil(() => _publishers.For(withRejectedTopic).Published.Count == 1);
+        await WaitUntil(() => _publishers.PublishedTo(withRejectedTopic) == 1);
         Assert.Equal([bad], _publishers.For(withRejectedTopic).Published);
     }
 
@@ -205,10 +205,23 @@ public sealed class RouteRunnerTests : IAsyncDisposable
         new(Route.Create("Route 1", _source.Id, targets.Select(t => t.Id)), _source, targets);
 
     private DataPoint Point(double value) =>
-        new(_source.Id, _source.Name, DataSourceVariableId.New(), "Temperature", "ns=2;s=Temperature", value, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, DataQuality.Good);
+        new(
+            _source.Id,
+            _source.Name,
+            DataSourceVariableId.New(),
+            "Temperature",
+            "ns=2;s=Temperature",
+            value,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow,
+            DataQuality.Good
+        );
 
     private static MqttDataTarget Target(string name) =>
-        MqttDataTarget.Create(name, MqttDataTargetConfiguration.Create(new Uri("mqtt://localhost"), [MqttTopicLevel.Literal("plant")]));
+        MqttDataTarget.Create(
+            name,
+            MqttDataTargetConfiguration.Create(new Uri("mqtt://localhost"), [MqttTopicLevel.Literal("plant")])
+        );
 
     private static async Task WaitUntil(Func<bool> condition)
     {
@@ -262,7 +275,9 @@ public sealed class RouteRunnerTests : IAsyncDisposable
         public Task<Result<IReadOnlyList<DataPoint>>> ReadAsync(CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
-        public async IAsyncEnumerable<DataPoint> SubscribeAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+        public async IAsyncEnumerable<DataPoint> SubscribeAsync(
+            [EnumeratorCancellation] CancellationToken cancellationToken = default
+        )
         {
             await foreach (DataPoint point in _points.Reader.ReadAllAsync(cancellationToken))
             {
@@ -310,6 +325,14 @@ public sealed class RouteRunnerTests : IAsyncDisposable
 
         /// <summary>The latest publisher created for <paramref name="target"/>.</summary>
         public FakePublisher For(DataTarget target) => Created.Last(p => p.TargetId == target.Id);
+
+        /// <summary>
+        /// What the latest publisher for <paramref name="target"/> published; 0 while there is none. For waiting:
+        /// the route creates its publishers concurrently with reading the source, so a data point can be pushed
+        /// (and wait in the target's buffer) before the publisher exists.
+        /// </summary>
+        public int PublishedTo(DataTarget target) =>
+            Created.LastOrDefault(p => p.TargetId == target.Id)?.Published.Count ?? 0;
     }
 
     private sealed class FakePublisher(DataTargetId targetId, FakePublisherFactory factory) : IDataTargetPublisher
@@ -330,7 +353,10 @@ public sealed class RouteRunnerTests : IAsyncDisposable
             return Task.FromResult(result);
         }
 
-        public Task<Result> PublishAsync(IReadOnlyCollection<DataPoint> dataPoints, CancellationToken cancellationToken = default)
+        public Task<Result> PublishAsync(
+            IReadOnlyCollection<DataPoint> dataPoints,
+            CancellationToken cancellationToken = default
+        )
         {
             foreach (DataPoint point in dataPoints)
             {

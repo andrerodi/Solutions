@@ -1,0 +1,132 @@
+@using AndRod.Solutions.Application.DataSources.CreateS7PlusDataSource
+@using AndRod.Solutions.Application.DataSources.GetS7PlusDataSource
+@using AndRod.Solutions.Application.DataSources.S7Plus
+@using AndRod.Solutions.Application.DataSources.UpdateS7PlusDataSource
+@using AndRod.Solutions.Domain.DataSources
+@using AndRod.Solutions.Domain.DataSources.S7Plus
+@inherits EditDialogBase
+@inject ScopedMediator Mediator
+@inject ISnackbar Snackbar
+
+@* Creates an S7comm-Plus data source, or edits its name, PLC, login and poll intervals. *@
+
+<EditDialogFrame Loading="IsLoading" Saving="IsSaving" Errors="Errors" OnSave="SaveAsync">
+    <MudStack Spacing="3">
+        <MudTextField @bind-Value="_name" Label="Name" Required Immediate
+                      HelperText="3 to 100 letters, digits, spaces, '-' or '_'" />
+        <MudTextField @bind-Value="_host" Label="Host" Required Immediate
+                      Placeholder="192.168.0.10" HelperText="Host name or IP address of the S7-1200/1500 PLC" />
+        <MudSelect T="S7PlusSecurityMode" @bind-Value="_securityMode" Label="Security">
+            <MudSelectItem Value="S7PlusSecurityMode.Auto">Auto (strongest the PLC supports)</MudSelectItem>
+            <MudSelectItem Value="S7PlusSecurityMode.Tls">TLS (newer firmware)</MudSelectItem>
+            <MudSelectItem Value="S7PlusSecurityMode.LegacyChallenge">Legacy challenge (older firmware)</MudSelectItem>
+        </MudSelect>
+        <MudTextField @bind-Value="_userName" Label="User name" Immediate
+                      HelperText="Only for PLCs with user management; leave empty otherwise" />
+        <MudTextField @bind-Value="_password" Label="Password" InputType="InputType.Password" Immediate
+                      Disabled="_clearPassword" HelperText="@PasswordHelp" />
+        @if (_hasPassword)
+        {
+            <MudCheckBox @bind-Value="_clearPassword" Label="Remove the stored password" Dense />
+        }
+        <MudStack Row Spacing="3">
+            <MudNumericField T="int" @bind-Value="_pollMs" Label="Poll interval (ms)" Immediate
+                             Min="MinPollMs" Max="MaxPollMs" Step="100"
+                             HelperText="How often the variables are read" />
+            <MudNumericField T="int" @bind-Value="_maxPollMs" Label="Max poll interval (ms)" Immediate
+                             Min="MinPollMs" Max="MaxMaxPollMs" Step="100"
+                             HelperText="No value may be older; else the source is reported unhealthy" />
+        </MudStack>
+    </MudStack>
+</EditDialogFrame>
+
+@code {
+    private static readonly int MinPollMs = (int)S7PlusDataSourceConfiguration.MinPollInterval.TotalMilliseconds;
+    private static readonly int MaxPollMs = (int)S7PlusDataSourceConfiguration.MaxAllowedPollInterval.TotalMilliseconds;
+
+    private static readonly int MaxMaxPollMs =
+        (int)S7PlusDataSourceConfiguration.MaxAllowedMaxPollInterval.TotalMilliseconds;
+
+    /// <summary>The data source to edit; <c>null</c> to create one.</summary>
+    [Parameter]
+    public DataSourceId? Id { get; set; }
+
+    private long _version;
+    private string _name = "";
+    private string _host = "";
+    private S7PlusSecurityMode _securityMode = S7PlusSecurityMode.Auto;
+    private string _userName = "";
+    private string _password = "";
+    private bool _hasPassword;
+    private bool _clearPassword;
+    private int _pollMs = 1000;
+    private int _maxPollMs = 2000;
+
+    private string PasswordHelp =>
+        _hasPassword
+            ? "Leave empty to keep the stored password"
+            : "The PLC's access-level password; leave empty for none";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Id is { } id)
+        {
+            Result<S7PlusDataSourceDetails> details = await Mediator.QueryAsync(new GetS7PlusDataSourceQuery(id));
+
+            if (details.IsSuccess)
+            {
+                S7PlusDataSourceDetails source = details.Value;
+                _version = source.Version;
+                _name = source.Name;
+                _host = source.Host;
+                _securityMode = source.SecurityMode;
+                _userName = source.UserName;
+                _hasPassword = source.HasPassword;
+                _pollMs = (int)source.PollInterval.TotalMilliseconds;
+                _maxPollMs = (int)source.MaxPollInterval.TotalMilliseconds;
+            }
+            else
+            {
+                Errors = ResultMessages.Of(details);
+            }
+        }
+
+        IsLoading = false;
+    }
+
+    private Task SaveAsync() =>
+        SaveAndCloseAsync(async () =>
+        {
+            TimeSpan poll = TimeSpan.FromMilliseconds(_pollMs);
+            TimeSpan maxPoll = TimeSpan.FromMilliseconds(_maxPollMs);
+
+            if (Id is { } id)
+            {
+                Result<PollBudgetCheck> updated = await Mediator.SendAsync(
+                    new UpdateS7PlusDataSourceCommand(
+                        id,
+                        _version,
+                        _name,
+                        _host,
+                        _securityMode,
+                        _userName,
+                        _clearPassword ? null : _password,
+                        poll,
+                        maxPoll,
+                        _clearPassword
+                    )
+                );
+
+                if (updated is { IsSuccess: true, Value.Warning: { } warning })
+                {
+                    Snackbar.Add(warning, Severity.Warning);
+                }
+
+                return updated;
+            }
+
+            return await Mediator.SendAsync(
+                new CreateS7PlusDataSourceCommand(_name, _host, _securityMode, _userName, _password, poll, maxPoll)
+            );
+        });
+}

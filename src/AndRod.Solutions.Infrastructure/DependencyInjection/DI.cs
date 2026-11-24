@@ -84,10 +84,7 @@ public static class DI
         }
     }
 
-    private static void ProtectKeys(
-        IDataProtectionBuilder dataProtection,
-        DataProtectionKeyOptions keyOptions
-    )
+    private static void ProtectKeys(IDataProtectionBuilder dataProtection, DataProtectionKeyOptions keyOptions)
     {
         switch (keyOptions.Protection)
         {
@@ -99,9 +96,7 @@ public static class DI
                 // Validated above; the check also satisfies the platform analyzer.
                 if (!OperatingSystem.IsWindows())
                 {
-                    throw new PlatformNotSupportedException(
-                        "DPAPI key protection is only available on Windows."
-                    );
+                    throw new PlatformNotSupportedException("DPAPI key protection is only available on Windows.");
                 }
 
                 dataProtection.ProtectKeysWithDpapi(keyOptions.DpapiProtectToLocalMachine);
@@ -114,9 +109,9 @@ public static class DI
         // Independent of the current protection, so switching e.g. from a certificate to DPAPI keeps old keys readable.
         if (keyOptions.PreviousCertificates.Count > 0)
         {
-            dataProtection.UnprotectKeysWithAnyCertificate(
-                [.. keyOptions.PreviousCertificates.Select(LoadCertificate)]
-            );
+            dataProtection.UnprotectKeysWithAnyCertificate([
+                .. keyOptions.PreviousCertificates.Select(LoadCertificate),
+            ]);
         }
     }
 

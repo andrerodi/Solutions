@@ -15,8 +15,7 @@ public sealed class RabbitMqDataTarget : DataTarget
     /// <summary>
     /// Gets the configuration specific to the RabbitMQ data target.
     /// </summary>
-    public new RabbitMqDataTargetConfiguration Configuration =>
-        (RabbitMqDataTargetConfiguration)base.Configuration;
+    public new RabbitMqDataTargetConfiguration Configuration => (RabbitMqDataTargetConfiguration)base.Configuration;
 
     /// <summary>
     /// Changes the broker and routing of this data target. The configuration keeps its identity; only its values change.
@@ -27,10 +26,7 @@ public sealed class RabbitMqDataTarget : DataTarget
     /// <summary>
     /// Creates a new <see cref="RabbitMqDataTarget"/> with the specified name and configuration.
     /// </summary>
-    public static RabbitMqDataTarget Create(
-        string name,
-        RabbitMqDataTargetConfiguration configuration
-    )
+    public static RabbitMqDataTarget Create(string name, RabbitMqDataTargetConfiguration configuration)
     {
         return new RabbitMqDataTarget(name, configuration);
     }

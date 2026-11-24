@@ -32,15 +32,14 @@ public sealed class RoutePersistenceTests : IDisposable
         );
         MqttDataTarget mqtt = MqttDataTarget.Create(
             "Mqtt Broker",
-            MqttDataTargetConfiguration.Create(new Uri("mqtt://broker.local:1883"), [MqttTopicLevel.Literal("plant"), MqttTopicLevel.Literal("line1")])
+            MqttDataTargetConfiguration.Create(
+                new Uri("mqtt://broker.local:1883"),
+                [MqttTopicLevel.Literal("plant"), MqttTopicLevel.Literal("line1")]
+            )
         );
         RabbitMqDataTarget rabbitMq = RabbitMqDataTarget.Create(
             "Plant Broker",
-            RabbitMqDataTargetConfiguration.Create(
-                new Uri("amqp://broker.local:5672/plant"),
-                "telemetry",
-                "line1"
-            )
+            RabbitMqDataTargetConfiguration.Create(new Uri("amqp://broker.local:5672/plant"), "telemetry", "line1")
         );
 
         _sourceId = source.Id;
@@ -54,8 +53,7 @@ public sealed class RoutePersistenceTests : IDisposable
 
     public void Dispose() => _db.Dispose();
 
-    private Route NewRoute(string name = "Line 1 to brokers") =>
-        Route.Create(name, _sourceId, [_mqttId, _rabbitMqId]);
+    private Route NewRoute(string name = "Line 1 to brokers") => Route.Create(name, _sourceId, [_mqttId, _rabbitMqId]);
 
     private async Task SaveAsync(Route route)
     {
@@ -64,8 +62,7 @@ public sealed class RoutePersistenceTests : IDisposable
         await db.SaveChangesAsync(Ct);
     }
 
-    private static Task<Route> LoadAsync(AppDbContext db, RouteId id) =>
-        db.Routes.SingleAsync(x => x.Id == id, Ct);
+    private static Task<Route> LoadAsync(AppDbContext db, RouteId id) => db.Routes.SingleAsync(x => x.Id == id, Ct);
 
     [Fact]
     public async Task Rehydration_PreservesIdsSourceAndTargets()

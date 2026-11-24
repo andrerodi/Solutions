@@ -16,8 +16,7 @@ public sealed class KeyStorageTestEnvironment : IDisposable
 {
     public const string PURPOSE = "AndRod.Solutions.Tests";
 
-    public string Root { get; } =
-        Path.Combine(Path.GetTempPath(), "androd-dp-tests", Guid.NewGuid().ToString("N"));
+    public string Root { get; } = Path.Combine(Path.GetTempPath(), "androd-dp-tests", Guid.NewGuid().ToString("N"));
 
     public KeyStorageTestEnvironment() => Directory.CreateDirectory(Root);
 

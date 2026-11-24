@@ -1,0 +1,128 @@
+@page "/system"
+@implements IDisposable
+@inject SystemUsageSampler Sampler
+
+<PageTitle>System · AndRod Solutions</PageTitle>
+
+@{
+    SystemUsageSample? latest = _points.LastOrDefault()?.Sample ?? Sampler.Latest;
+    SystemUsagePoint? recent = _points.LastOrDefault();
+}
+
+<MudStack Row AlignItems="AlignItems.Center" Class="mb-4">
+    <MudText Typo="Typo.h4">System</MudText>
+    <MudSpacer />
+    @if (latest is not null)
+    {
+        <MudText Typo="Typo.caption" Color="Color.Secondary">
+            Running for @UsageFormat.Duration(latest.UptimeSeconds) · updated at @latest.Timestamp.ToLocalTime().ToString("HH:mm:ss")
+        </MudText>
+    }
+</MudStack>
+
+<MudGrid Spacing="3" Class="mb-3">
+    <MudItem xs="12" sm="6" lg="3">
+        <UsageTile Label="CPU (this app)" Icon="@Icons.Material.Filled.Speed"
+                   Value="@UsageFormat.Percent(recent?.Rates.ProcessCpu)"
+                   Detail="@MachineDetail(UsageFormat.Percent(recent?.Rates.MachineCpu), $"of {latest?.CpuCount} cores")"
+                   Color="@UsageFormat.Severity(recent?.Rates.MachineCpu ?? recent?.Rates.ProcessCpu, 0.8, 0.95)" />
+    </MudItem>
+    <MudItem xs="12" sm="6" lg="3">
+        <UsageTile Label="Memory (this app)" Icon="@Icons.Material.Filled.Memory"
+                   Value="@UsageFormat.Bytes(latest?.WorkingSetBytes)"
+                   Detail="@MachineDetail(MachineMemory(latest), $"GC heap {UsageFormat.Bytes(latest?.GcHeapBytes)}")"
+                   Color="@UsageFormat.Severity(Ratio(latest?.MachineMemoryUsedBytes, latest?.MachineMemoryTotalBytes), 0.85, 0.95)" />
+    </MudItem>
+    <MudItem xs="12" sm="6" lg="3">
+        <UsageTile Label="Disk free" Icon="@Icons.Material.Filled.Storage"
+                   Value="@UsageFormat.Bytes(latest?.DiskFreeBytes)"
+                   Detail="@($"of {UsageFormat.Bytes(latest?.DiskTotalBytes)} · database {UsageFormat.Bytes(latest?.DatabaseBytes) ?? "–"}")"
+                   Color="@UsageFormat.Severity(1 - Ratio(latest?.DiskFreeBytes, latest?.DiskTotalBytes), 0.85, 0.95)" />
+    </MudItem>
+    <MudItem xs="12" sm="6" lg="3">
+        <UsageTile Label="Thread pool delay" Icon="@Icons.Material.Filled.HourglassBottom"
+                   Value="@UsageFormat.Milliseconds(recent?.MaxDispatchDelaySeconds)"
+                   Detail="@($"{latest?.ThreadPoolThreads} threads · {latest?.ThreadPoolQueueLength} queued")"
+                   Color="@UsageFormat.Severity(recent?.MaxDispatchDelaySeconds, 0.1, 1)" />
+    </MudItem>
+    <MudItem xs="12" sm="6" lg="3">
+        <UsageTile Label="GC pauses" Icon="@Icons.Material.Filled.PauseCircle"
+                   Value="@UsageFormat.Percent(recent?.Rates.GcPause)"
+                   Detail="@($"of the time · {recent?.Rates.Gen2Collections ?? 0} full collections")"
+                   Color="@UsageFormat.Severity(recent?.Rates.GcPause, 0.05, 0.2)" />
+    </MudItem>
+    <MudItem xs="12" sm="6" lg="3">
+        <UsageTile Label="Exceptions" Icon="@Icons.Material.Filled.ErrorOutline"
+                   Value="@(recent is null ? null : (recent.Rates.ExceptionsPerSecond * 60).ToString("0") + " / min")"
+                   Detail="@($"{latest?.ExceptionCount} since start")"
+                   Color="@UsageFormat.Severity(recent?.Rates.ExceptionsPerSecond * 60, 60, 600)" />
+    </MudItem>
+    <MudItem xs="12" sm="6" lg="3">
+        <UsageTile Label="Open handles" Icon="@Icons.Material.Filled.Link"
+                   Value="@latest?.Handles?.ToString("N0")"
+                   Detail="A steady rise is a leak" />
+    </MudItem>
+</MudGrid>
+
+<MudGrid Spacing="3">
+    <MudItem xs="12" lg="6">
+        <UsageChart Title="CPU" Labels="_labels" Format="v => UsageFormat.Percent(v)!" SuggestedMax="1"
+                    Series="@([("This app", Series(p => p.Rates.ProcessCpu)), ("Machine", Series(p => p.Rates.MachineCpu))])" />
+    </MudItem>
+    <MudItem xs="12" lg="6">
+        <UsageChart Title="Memory" Labels="_labels" Format="v => UsageFormat.Bytes(v)!"
+                    Series="@([("This app", Series(p => p.Sample.WorkingSetBytes)), ("GC heap", Series(p => p.Sample.GcHeapBytes)), ("Machine", Series(p => p.Sample.MachineMemoryUsedBytes))])" />
+    </MudItem>
+    <MudItem xs="12" lg="6">
+        @* In ms and %: the axis spans at least one unit, which in seconds or as a ratio would flatten the line. *@
+        <UsageChart Title="Thread pool delay (longest)" Labels="_labels" Format='v => v.ToString("0.#") + " ms"'
+                    Series="@([("Delay", Series(p => p.MaxDispatchDelaySeconds * 1000))])" />
+    </MudItem>
+    <MudItem xs="12" lg="6">
+        <UsageChart Title="GC pauses" Labels="_labels" Format='v => v.ToString("0.#") + " %"'
+                    Series="@([("Paused", Series(p => p.Rates.GcPause * 100))])" />
+    </MudItem>
+</MudGrid>
+
+@code {
+    /// <summary>Enough for a smooth line; with an hour of history, a point per 30 s.</summary>
+    private const int MAX_POINTS = 120;
+
+    private SystemUsagePoint[] _points = [];
+    private string[] _labels = [];
+
+    protected override void OnInitialized()
+    {
+        Refresh();
+        Sampler.Sampled += OnSampled;
+    }
+
+    public void Dispose() => Sampler.Sampled -= OnSampled;
+
+    // Raised on the sampler's thread: InvokeAsync moves the update onto the circuit's dispatcher.
+    private void OnSampled() =>
+        _ = InvokeAsync(() =>
+        {
+            Refresh();
+            StateHasChanged();
+        });
+
+    private void Refresh()
+    {
+        _points = [.. SystemUsageTrend.Of(Sampler.Samples, MAX_POINTS)];
+        _labels = [.. _points.Select(p => p.Timestamp.ToLocalTime().ToString("HH:mm"))];
+    }
+
+    private double?[] Series(Func<SystemUsagePoint, double?> value) => [.. _points.Select(value)];
+
+    private static double? Ratio(double? part, double? whole) => whole > 0 ? part / whole : null;
+
+    private static string? MachineMemory(SystemUsageSample? sample) =>
+        UsageFormat.Bytes(sample?.MachineMemoryUsedBytes) is { } used
+            ? $"{used} of {UsageFormat.Bytes(sample!.MachineMemoryTotalBytes)}"
+            : null;
+
+    /// <summary>"Machine: …" when the machine could be read, otherwise just the process detail.</summary>
+    private static string MachineDetail(string? machine, string processDetail) =>
+        machine is null ? processDetail : $"Machine {machine} · {processDetail}";
+}

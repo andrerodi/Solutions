@@ -7,8 +7,7 @@ namespace AndRod.Solutions.Domain.DataSources;
 
 /// <summary>Identity of an <see cref="DataSourceConfiguration"/> within its <see cref="DataSource"/> aggregate.</summary>
 [ValueObject<Guid>(conversions: Conversions.SystemTextJson)]
-public readonly partial struct DataSourceConfigurationId
-    : IStronglyTypedId<DataSourceConfigurationId, Guid>
+public readonly partial struct DataSourceConfigurationId : IStronglyTypedId<DataSourceConfigurationId, Guid>
 {
     public static DataSourceConfigurationId New() => From(Guid.CreateVersion7());
 

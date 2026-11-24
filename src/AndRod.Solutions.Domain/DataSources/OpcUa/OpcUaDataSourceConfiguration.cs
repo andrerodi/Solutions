@@ -14,12 +14,7 @@ public sealed class OpcUaDataSourceConfiguration : DataSourceConfiguration
     private OpcUaDataSourceConfiguration() { } // EF
 #pragma warning restore CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
 
-    private OpcUaDataSourceConfiguration(
-        Uri endpointUrl,
-        string securityPolicy,
-        string userName,
-        Secret password
-    )
+    private OpcUaDataSourceConfiguration(Uri endpointUrl, string securityPolicy, string userName, Secret password)
         : base(DataSourceConfigurationId.New())
     {
         ArgumentNullException.ThrowIfNull(endpointUrl, nameof(endpointUrl));
@@ -82,12 +77,7 @@ public sealed class OpcUaDataSourceConfiguration : DataSourceConfiguration
     /// <returns>A new instance of <see cref="OpcUaDataSourceConfiguration"/> with default values.</returns>
     public static OpcUaDataSourceConfiguration Create()
     {
-        return new OpcUaDataSourceConfiguration(
-            new Uri("opc.tcp://localhost:4840"),
-            "None",
-            "anonymous",
-            Secret.Empty
-        );
+        return new OpcUaDataSourceConfiguration(new Uri("opc.tcp://localhost:4840"), "None", "anonymous", Secret.Empty);
     }
 }
 
@@ -95,8 +85,7 @@ public sealed class OpcUaDataSourceConfiguration : DataSourceConfiguration
 /// Validator for the <see cref="OpcUaDataSourceConfiguration"/> class,
 /// ensuring that its properties meet the defined validation rules specific to OPC UA endpoint sources.
 /// </summary>
-internal sealed class OpcUaDataSourceConfigurationValidator
-    : AbstractValidator<OpcUaDataSourceConfiguration>
+internal sealed class OpcUaDataSourceConfigurationValidator : AbstractValidator<OpcUaDataSourceConfiguration>
 {
     public OpcUaDataSourceConfigurationValidator(
         IValidator<DataSourceConfiguration> endpointSourceConfigurationValidator

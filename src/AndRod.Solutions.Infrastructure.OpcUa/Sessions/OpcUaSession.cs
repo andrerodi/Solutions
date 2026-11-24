@@ -135,10 +135,7 @@ internal sealed class OpcUaSession
 
             // A node without a type definition was added or removed. DataType nodes have none (as do methods and
             // other type nodes, which only cause an unnecessary reconnect).
-            if (
-                (verb & (ModelChangeVerb.NodeAdded | ModelChangeVerb.NodeDeleted)) != 0
-                && item.TypeDefinition.IsNull
-            )
+            if ((verb & (ModelChangeVerb.NodeAdded | ModelChangeVerb.NodeDeleted)) != 0 && item.TypeDefinition.IsNull)
             {
                 return true;
             }
@@ -234,9 +231,7 @@ internal sealed class OpcUaSession
 
             if (snapshot is null)
             {
-                MarkOutdated(
-                    $"server session replaced (generation {generation}) and its model at connect is unknown"
-                );
+                MarkOutdated($"server session replaced (generation {generation}) and its model at connect is unknown");
 
                 return;
             }
@@ -257,10 +252,7 @@ internal sealed class OpcUaSession
                 return;
             }
 
-            IReadOnlyCollection<NodeId> added = await ServerModelSnapshot.LoadComplexTypesAsync(
-                Session,
-                timeout.Token
-            );
+            IReadOnlyCollection<NodeId> added = await ServerModelSnapshot.LoadComplexTypesAsync(Session, timeout.Token);
             _snapshot = await snapshot.AddDataTypesAsync(Session, added, timeout.Token);
 
             _logger.LogInformation(

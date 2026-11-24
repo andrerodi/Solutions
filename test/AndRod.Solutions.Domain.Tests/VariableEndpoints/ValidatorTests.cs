@@ -80,9 +80,8 @@ public class OpcUaVariableEndpointValidatorTests
     {
         ValidationResult result = _validator.Validate(OpcUaDataSourceVariable.Create(path));
 
-        Assert.Contains(
-            result.Errors,
-            e => e.ErrorMessage == "The path must be a valid OPC UA variable endpoint path."
+        Assert.Contains(result.Errors, e =>
+            e.ErrorMessage == "The path must be a valid OPC UA variable endpoint path."
         );
     }
 }

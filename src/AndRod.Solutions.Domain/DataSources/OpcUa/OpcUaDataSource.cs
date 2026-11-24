@@ -11,8 +11,7 @@ public sealed class OpcUaDataSource : DataSource
     /// <summary>
     /// Gets the configuration specific to the OPC UA endpoint source.
     /// </summary>
-    public new OpcUaDataSourceConfiguration Configuration =>
-        (OpcUaDataSourceConfiguration)base.Configuration;
+    public new OpcUaDataSourceConfiguration Configuration => (OpcUaDataSourceConfiguration)base.Configuration;
 
     /// <summary>
     /// Gets the collection of <see cref="OpcUaDataSourceVariable"/> instances associated with this endpoint source.

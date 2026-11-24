@@ -32,10 +32,7 @@ public class RabbitMqDataTargetConfigurationValidatorTests
     {
         ValidationResult result = _validator.Validate(Builders.RabbitMqConfiguration(url));
 
-        Assert.Contains(
-            result.Errors,
-            e => e.ErrorMessage == "Broker URL must use the 'amqp' or 'amqps' scheme."
-        );
+        Assert.Contains(result.Errors, e => e.ErrorMessage == "Broker URL must use the 'amqp' or 'amqps' scheme.");
     }
 
     [Fact]
@@ -43,11 +40,7 @@ public class RabbitMqDataTargetConfigurationValidatorTests
     {
         Assert.True(
             _validator
-                .Validate(
-                    Builders.RabbitMqConfiguration(
-                        exchange: RabbitMqDataTargetConfiguration.DefaultExchange
-                    )
-                )
+                .Validate(Builders.RabbitMqConfiguration(exchange: RabbitMqDataTargetConfiguration.DefaultExchange))
                 .IsValid
         );
     }
@@ -55,22 +48,15 @@ public class RabbitMqDataTargetConfigurationValidatorTests
     [Fact]
     public void TooLongExchange_ReportsError()
     {
-        ValidationResult result = _validator.Validate(
-            Builders.RabbitMqConfiguration(exchange: new string('a', 256))
-        );
+        ValidationResult result = _validator.Validate(Builders.RabbitMqConfiguration(exchange: new string('a', 256)));
 
-        Assert.Contains(
-            result.Errors,
-            e => e.ErrorMessage == "Exchange must not exceed 255 bytes (UTF-8)."
-        );
+        Assert.Contains(result.Errors, e => e.ErrorMessage == "Exchange must not exceed 255 bytes (UTF-8).");
     }
 
     [Fact]
     public void EmptyRoutingKey_ReportsError()
     {
-        ValidationResult result = _validator.Validate(
-            Builders.RabbitMqConfiguration(routingKey: string.Empty)
-        );
+        ValidationResult result = _validator.Validate(Builders.RabbitMqConfiguration(routingKey: string.Empty));
 
         Assert.Contains(result.Errors, e => e.ErrorMessage == "Routing key must not be empty.");
     }
@@ -78,28 +64,18 @@ public class RabbitMqDataTargetConfigurationValidatorTests
     [Fact]
     public void TooLongRoutingKey_ReportsError()
     {
-        ValidationResult result = _validator.Validate(
-            Builders.RabbitMqConfiguration(routingKey: new string('a', 256))
-        );
+        ValidationResult result = _validator.Validate(Builders.RabbitMqConfiguration(routingKey: new string('a', 256)));
 
-        Assert.Contains(
-            result.Errors,
-            e => e.ErrorMessage == "Routing key must not exceed 255 bytes (UTF-8)."
-        );
+        Assert.Contains(result.Errors, e => e.ErrorMessage == "Routing key must not exceed 255 bytes (UTF-8).");
     }
 
     [Fact]
     public void RoutingKeyOver255Bytes_ReportsError_EvenIfUnder255Characters()
     {
         // 128 characters, 256 UTF-8 bytes.
-        ValidationResult result = _validator.Validate(
-            Builders.RabbitMqConfiguration(routingKey: new string('ä', 128))
-        );
+        ValidationResult result = _validator.Validate(Builders.RabbitMqConfiguration(routingKey: new string('ä', 128)));
 
-        Assert.Contains(
-            result.Errors,
-            e => e.ErrorMessage == "Routing key must not exceed 255 bytes (UTF-8)."
-        );
+        Assert.Contains(result.Errors, e => e.ErrorMessage == "Routing key must not exceed 255 bytes (UTF-8).");
     }
 
     [Fact]
@@ -108,10 +84,7 @@ public class RabbitMqDataTargetConfigurationValidatorTests
         Assert.True(
             _validator
                 .Validate(
-                    Builders.RabbitMqConfiguration(
-                        exchange: new string('a', 255),
-                        routingKey: new string('b', 255)
-                    )
+                    Builders.RabbitMqConfiguration(exchange: new string('a', 255), routingKey: new string('b', 255))
                 )
                 .IsValid
         );
@@ -123,9 +96,9 @@ public class RabbitMqDataTargetConfigurationValidatorTests
         InlineValidator<DataTargetConfiguration> baseValidator = new();
         baseValidator.RuleFor(x => x).Must(_ => false).WithMessage("base failed");
 
-        ValidationResult result = new RabbitMqDataTargetConfigurationValidator(
-            baseValidator
-        ).Validate(Builders.RabbitMqConfiguration());
+        ValidationResult result = new RabbitMqDataTargetConfigurationValidator(baseValidator).Validate(
+            Builders.RabbitMqConfiguration()
+        );
 
         Assert.Contains(result.Errors, e => e.ErrorMessage == "base failed");
     }
@@ -133,14 +106,10 @@ public class RabbitMqDataTargetConfigurationValidatorTests
 
 public class RabbitMqDataTargetValidatorTests
 {
-    private static RabbitMqDataTargetValidator CreateValidator(
-        IValidator<DataTarget>? dataTargetValidator = null
-    ) =>
+    private static RabbitMqDataTargetValidator CreateValidator(IValidator<DataTarget>? dataTargetValidator = null) =>
         new(
             dataTargetValidator ?? new InlineValidator<DataTarget>(),
-            new RabbitMqDataTargetConfigurationValidator(
-                new InlineValidator<DataTargetConfiguration>()
-            )
+            new RabbitMqDataTargetConfigurationValidator(new InlineValidator<DataTargetConfiguration>())
         );
 
     [Fact]
@@ -206,14 +175,8 @@ public class RabbitMqDataTargetValidatorIntegrationTests
 
         ValidationResult result = ResolveValidator(scope).Validate(target);
 
-        Assert.Contains(
-            result.Errors,
-            e => e.ErrorMessage == "Data target name must be at least 3 characters long."
-        );
-        Assert.Contains(
-            result.Errors,
-            e => e.ErrorMessage == "Broker URL must use the 'amqp' or 'amqps' scheme."
-        );
+        Assert.Contains(result.Errors, e => e.ErrorMessage == "Data target name must be at least 3 characters long.");
+        Assert.Contains(result.Errors, e => e.ErrorMessage == "Broker URL must use the 'amqp' or 'amqps' scheme.");
     }
 }
 
@@ -227,22 +190,17 @@ public class RabbitMqDataTargetConfigurationRoutingKeyTemplateTests
     public void KnownPlaceholders_AreValid()
     {
         Assert.True(
-            _validator
-                .Validate(Builders.RabbitMqConfiguration(routingKey: "line1.{sourceId}.{variableId}"))
-                .IsValid
+            _validator.Validate(Builders.RabbitMqConfiguration(routingKey: "line1.{sourceId}.{variableId}")).IsValid
         );
     }
 
     [Fact]
     public void UnknownPlaceholder_ReportsError()
     {
-        ValidationResult result = _validator.Validate(
-            Builders.RabbitMqConfiguration(routingKey: "line1.{machine}")
-        );
+        ValidationResult result = _validator.Validate(Builders.RabbitMqConfiguration(routingKey: "line1.{machine}"));
 
-        Assert.Contains(
-            result.Errors,
-            e => e.ErrorMessage.StartsWith("Routing key contains unknown placeholder(s) {machine}.")
+        Assert.Contains(result.Errors, e =>
+            e.ErrorMessage.StartsWith("Routing key contains unknown placeholder(s) {machine}.")
         );
     }
 
@@ -252,13 +210,10 @@ public class RabbitMqDataTargetConfigurationRoutingKeyTemplateTests
     [InlineData("line1.{sourceId")]
     public void MalformedPlaceholder_ReportsError(string routingKey)
     {
-        ValidationResult result = _validator.Validate(
-            Builders.RabbitMqConfiguration(routingKey: routingKey)
-        );
+        ValidationResult result = _validator.Validate(Builders.RabbitMqConfiguration(routingKey: routingKey));
 
-        Assert.Contains(
-            result.Errors,
-            e => e.ErrorMessage.StartsWith("Routing key contains '{' or '}' that is not part of a placeholder.")
+        Assert.Contains(result.Errors, e =>
+            e.ErrorMessage.StartsWith("Routing key contains '{' or '}' that is not part of a placeholder.")
         );
     }
 }

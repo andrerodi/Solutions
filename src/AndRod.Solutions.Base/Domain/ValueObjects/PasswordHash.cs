@@ -77,9 +77,7 @@ public sealed record PasswordHash
     /// <returns>A Result containing the PasswordHash instance if successful, or validation errors if the plain password does not meet the required criteria.</returns>
     public static Result<PasswordHash> Create(string plainPassword, IPasswordHasher hasher)
     {
-        ValidationResult validationResult = PlainStringPasswordValidator.Instance.Validate(
-            plainPassword
-        );
+        ValidationResult validationResult = PlainStringPasswordValidator.Instance.Validate(plainPassword);
 
         if (!validationResult.IsValid)
         {
@@ -150,10 +148,7 @@ public sealed record PasswordHash
                 );
         }
 
-        protected override bool PreValidate(
-            ValidationContext<string> context,
-            ValidationResult result
-        )
+        protected override bool PreValidate(ValidationContext<string> context, ValidationResult result)
         {
             if (context.InstanceToValidate is null)
             {

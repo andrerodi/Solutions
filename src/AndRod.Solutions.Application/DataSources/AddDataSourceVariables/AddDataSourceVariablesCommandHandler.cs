@@ -9,10 +9,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AndRod.Solutions.Application.DataSources.AddDataSourceVariables;
 
-internal sealed class AddDataSourceVariablesCommandHandler(
-    IAppDbContext db,
-    IValidator<OpcUaDataSource> validator
-) : ICommandHandler<AddDataSourceVariablesCommand, Result<int>>
+internal sealed class AddDataSourceVariablesCommandHandler(IAppDbContext db, IValidator<OpcUaDataSource> validator)
+    : ICommandHandler<AddDataSourceVariablesCommand, Result<int>>
 {
     public async ValueTask<Result<int>> Handle(
         AddDataSourceVariablesCommand command,

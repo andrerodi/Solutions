@@ -92,7 +92,9 @@ public sealed class RouteRunner(
                 && route.Targets.All(t => targets.ContainsKey(t.TargetId))
             )
             {
-                definitions.Add(new RouteDefinition(route, source, [.. route.Targets.Select(t => targets[t.TargetId])]));
+                definitions.Add(
+                    new RouteDefinition(route, source, [.. route.Targets.Select(t => targets[t.TargetId])])
+                );
             }
         }
 
@@ -114,7 +116,9 @@ public sealed class RouteRunner(
                 _runs.Remove(id);
                 stopping.Add(run.StopAsync());
                 logger.LogInformation(
-                    definition is null ? "Stopping route {RouteName}." : "Stopping route {RouteName} to apply its new configuration.",
+                    definition is null
+                        ? "Stopping route {RouteName}."
+                        : "Stopping route {RouteName} to apply its new configuration.",
                     run.Definition.Route.Name
                 );
             }

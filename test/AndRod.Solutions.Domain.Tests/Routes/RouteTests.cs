@@ -1,6 +1,6 @@
+using AndRod.Solutions.Base.DependencyInjection;
 using AndRod.Solutions.Base.Domain.Entities;
 using AndRod.Solutions.Base.Domain.Events;
-using AndRod.Solutions.Base.DependencyInjection;
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataTargets;
 using AndRod.Solutions.Domain.DependencyInjection;
@@ -202,25 +202,17 @@ public class RouteValidatorTests
 
         ValidationResult result = _validator.Validate(route);
 
-        Assert.Contains(
-            result.Errors,
-            e => e.ErrorMessage == "Route name must not exceed 100 characters."
-        );
+        Assert.Contains(result.Errors, e => e.ErrorMessage == "Route name must not exceed 100 characters.");
     }
 
     [Fact]
     public void AddDomainServices_ResolvesRouteValidator()
     {
-        using ServiceProvider provider = new ServiceCollection()
-            .AddBase()
-            .AddDomainServices()
-            .BuildServiceProvider();
+        using ServiceProvider provider = new ServiceCollection().AddBase().AddDomainServices().BuildServiceProvider();
         using IServiceScope scope = provider.CreateScope();
 
         IValidator<Route> validator = scope.ServiceProvider.GetRequiredService<IValidator<Route>>();
 
-        Assert.True(
-            validator.Validate(Route.Create("Line 1", DataSourceId.New(), [DataTargetId.New()])).IsValid
-        );
+        Assert.True(validator.Validate(Route.Create("Line 1", DataSourceId.New(), [DataTargetId.New()])).IsValid);
     }
 }

@@ -8,9 +8,8 @@ public static class ResultMessages
     /// <summary>The messages to show for a failed result, one per error.</summary>
     public static IReadOnlyList<string> Of(Ardalis.Result.IResult result)
     {
-        IEnumerable<string> messages = result.Status == ResultStatus.Invalid
-            ? result.ValidationErrors.Select(e => e.ErrorMessage)
-            : result.Errors;
+        IEnumerable<string> messages =
+            result.Status == ResultStatus.Invalid ? result.ValidationErrors.Select(e => e.ErrorMessage) : result.Errors;
 
         string[] distinct = [.. messages.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct()];
 

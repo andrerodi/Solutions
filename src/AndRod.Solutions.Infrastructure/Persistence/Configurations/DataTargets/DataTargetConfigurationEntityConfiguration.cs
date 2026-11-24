@@ -61,14 +61,11 @@ internal sealed class MqttDataTargetConfigurationEntityConfiguration
     )
     {
         builder.Ignore(property);
-        builder.ComplexCollection<List<MqttTopicLevel>, MqttTopicLevel>(
-            field,
-            levels =>
-            {
-                levels.ToJson(property);
-                levels.Property(l => l.Kind).HasConversion<string>();
-            }
-        );
+        builder.ComplexCollection<List<MqttTopicLevel>, MqttTopicLevel>(field, levels =>
+        {
+            levels.ToJson(property);
+            levels.Property(l => l.Kind).HasConversion<string>();
+        });
     }
 }
 

@@ -44,8 +44,6 @@ internal sealed class RouteTargetValidator : AbstractValidator<RouteTarget>
 
     public RouteTargetValidator()
     {
-        RuleFor(x => x.TargetId)
-            .Must(id => id.IsInitialized())
-            .WithMessage("Route target is required.");
+        RuleFor(x => x.TargetId).Must(id => id.IsInitialized()).WithMessage("Route target is required.");
     }
 }

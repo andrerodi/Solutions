@@ -1,11 +1,14 @@
+using AndRod.Solutions.Application.DataSources.S7Plus;
 using AndRod.Solutions.Application.DependencyInjection;
 using AndRod.Solutions.Application.Persistence;
 using AndRod.Solutions.Base.DependencyInjection;
 using AndRod.Solutions.Domain.DependencyInjection;
 using AndRod.Solutions.Infrastructure.Persistence;
 using AndRod.Solutions.Infrastructure.Tests.Persistence;
+using Ardalis.Result;
 using Mediator;
 using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
 
 namespace AndRod.Solutions.Infrastructure.Tests.Setup;
 
@@ -23,10 +26,18 @@ public sealed class MediatorTestHost : IAsyncDisposable
         services.AddBase().AddDomainServices().AddApplicationServices();
         services.AddScoped(_ => Db.CreateContext());
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
+        // Infrastructure: the S7 PLC is not reachable from tests; by default every check passes.
+        BudgetCheck
+            .CheckAsync(default!, default)
+            .ReturnsForAnyArgs(Result.Success(new PollBudgetCheck(WasChecked: true, Warning: null)));
+        services.AddSingleton(BudgetCheck);
         _provider = services.BuildServiceProvider(validateScopes: true);
     }
 
     public SqliteDb Db { get; } = new();
+
+    /// <summary>The save-time poll budget check of S7 data sources; tests set what it answers.</summary>
+    public IS7PlusPollBudgetCheck BudgetCheck { get; } = Substitute.For<IS7PlusPollBudgetCheck>();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

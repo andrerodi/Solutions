@@ -79,7 +79,10 @@ internal sealed record OpcUaSessionKey(
         .GetFields(BindingFlags.Public | BindingFlags.Static)
         .Where(f => f.IsLiteral && f.FieldType == typeof(string))
         .Select(f => (string)f.GetRawConstantValue()!)
-        .Where(uri => uri.StartsWith(SecurityPolicies.BaseUri, StringComparison.Ordinal) && uri.Length > SecurityPolicies.BaseUri.Length)
+        .Where(uri =>
+            uri.StartsWith(SecurityPolicies.BaseUri, StringComparison.Ordinal)
+            && uri.Length > SecurityPolicies.BaseUri.Length
+        )
         .Distinct()
         .ToDictionary(uri => uri[SecurityPolicies.BaseUri.Length..], StringComparer.OrdinalIgnoreCase);
 

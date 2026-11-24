@@ -16,10 +16,7 @@ public sealed class DataTargetPersistenceTests : IDisposable
 
     public void Dispose() => _db.Dispose();
 
-    private static RabbitMqDataTarget NewRabbitMqTarget(
-        string name = "Plant Broker",
-        string exchange = "telemetry"
-    ) =>
+    private static RabbitMqDataTarget NewRabbitMqTarget(string name = "Plant Broker", string exchange = "telemetry") =>
         RabbitMqDataTarget.Create(
             name,
             RabbitMqDataTargetConfiguration.Create(RabbitMqUrl, exchange, "line1.temperature")
@@ -42,9 +39,7 @@ public sealed class DataTargetPersistenceTests : IDisposable
         await SaveAsync(original);
 
         await using AppDbContext db = _db.CreateContext();
-        RabbitMqDataTarget loaded = Assert.IsType<RabbitMqDataTarget>(
-            await LoadAsync(db, original.Id)
-        );
+        RabbitMqDataTarget loaded = Assert.IsType<RabbitMqDataTarget>(await LoadAsync(db, original.Id));
 
         Assert.NotSame(original, loaded);
         Assert.Equal(original, loaded);
@@ -60,9 +55,7 @@ public sealed class DataTargetPersistenceTests : IDisposable
     [Fact]
     public async Task RabbitMqTarget_DefaultExchange_RoundTripsAsEmptyString()
     {
-        RabbitMqDataTarget original = NewRabbitMqTarget(
-            exchange: RabbitMqDataTargetConfiguration.DefaultExchange
-        );
+        RabbitMqDataTarget original = NewRabbitMqTarget(exchange: RabbitMqDataTargetConfiguration.DefaultExchange);
         await SaveAsync(original);
 
         await using AppDbContext db = _db.CreateContext();
@@ -93,9 +86,7 @@ public sealed class DataTargetPersistenceTests : IDisposable
             loadedMqtt.Configuration.TopicLevels
         );
 
-        RabbitMqDataTarget loadedRabbitMq = Assert.IsType<RabbitMqDataTarget>(
-            await LoadAsync(db, rabbitMq.Id)
-        );
+        RabbitMqDataTarget loadedRabbitMq = Assert.IsType<RabbitMqDataTarget>(await LoadAsync(db, rabbitMq.Id));
         Assert.Equal(RabbitMqUrl, loadedRabbitMq.Configuration.BrokerUrl);
     }
 
@@ -168,9 +159,7 @@ public sealed class DataTargetPersistenceTests : IDisposable
     {
         await SaveAsync(NewRabbitMqTarget("Plant Broker"));
 
-        await Assert.ThrowsAsync<DbUpdateException>(() =>
-            SaveAsync(NewRabbitMqTarget("Plant Broker"))
-        );
+        await Assert.ThrowsAsync<DbUpdateException>(() => SaveAsync(NewRabbitMqTarget("Plant Broker")));
     }
 
     [Fact]
@@ -186,12 +175,7 @@ public sealed class DataTargetPersistenceTests : IDisposable
         }
 
         await using AppDbContext verify = _db.CreateContext();
-        Assert.Equal(
-            0,
-            await verify
-                .Set<DataTargetConfiguration>()
-                .CountAsync(TestContext.Current.CancellationToken)
-        );
+        Assert.Equal(0, await verify.Set<DataTargetConfiguration>().CountAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

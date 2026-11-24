@@ -149,7 +149,10 @@ public sealed class PartnerHealthCheckerTests
     {
         await _checker.CheckAsync([_source], [_target], Ct);
 
-        HealthCheckResult result = await new PartnersHealthCheck(_checker).CheckHealthAsync(new HealthCheckContext(), Ct);
+        HealthCheckResult result = await new PartnersHealthCheck(_checker).CheckHealthAsync(
+            new HealthCheckContext(),
+            Ct
+        );
 
         Assert.Equal(HealthStatus.Healthy, result.Status);
         Assert.Equal(2, result.Data.Count);
@@ -161,7 +164,10 @@ public sealed class PartnerHealthCheckerTests
         _publisher.ConnectAsync(Arg.Any<CancellationToken>()).Returns(Result.Unavailable("down"));
         await _checker.CheckAsync([_source], [_target], Ct);
 
-        HealthCheckResult result = await new PartnersHealthCheck(_checker).CheckHealthAsync(new HealthCheckContext(), Ct);
+        HealthCheckResult result = await new PartnersHealthCheck(_checker).CheckHealthAsync(
+            new HealthCheckContext(),
+            Ct
+        );
 
         Assert.Equal(HealthStatus.Degraded, result.Status);
         Assert.Contains("1 of 2", result.Description);

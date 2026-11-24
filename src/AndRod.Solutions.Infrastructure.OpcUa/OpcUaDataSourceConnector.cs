@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
+using AndRod.Solutions.Application.Connections;
 using AndRod.Solutions.Application.DataPoints;
 using AndRod.Solutions.Application.DataSources;
 using AndRod.Solutions.Domain.DataSources;
@@ -199,8 +200,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
 
             for (int i = 0; i < variables.Length; i++)
             {
-                dataPoints[i] =
-                    objects[i]?.ToDataPoint(_source, receivedAt, session.MessageContext)
+                dataPoints[i] = objects[i]?.ToDataPoint(_source, receivedAt, session.MessageContext)
                     ?? OpcUaDataPointMapper.ToDataPoint(
                         _source,
                         variables[i],
@@ -271,8 +271,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
     /// <exception cref="InvalidOperationException">Not connected, or already subscribed.</exception>
     public IAsyncEnumerable<DataPoint> SubscribeAsync(CancellationToken cancellationToken = default)
     {
-        OpcUaSession session =
-            Volatile.Read(ref _lease)?.Session
+        OpcUaSession session = Volatile.Read(ref _lease)?.Session
             ?? throw new InvalidOperationException("Not connected to the OPC UA server.");
 
         OpcUaSubscription subscription;
