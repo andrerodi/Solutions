@@ -2,11 +2,11 @@
 @using AndRod.Solutions.Application.DataPoints
 @using AndRod.Solutions.Application.DataSources
 
-@* Browses the address space of an OPC UA server, so the user can pick variables, e.g. to add them to a data source. *@
+@* Browses the address space of a server or PLC, so the user can pick variables, e.g. to add them to a data source. *@
 
 <MudStack Row AlignItems="AlignItems.Center" Class="mb-2">
     <MudChip T="string" Icon="@Icons.Material.Filled.Lan" Variant="Variant.Outlined">
-        @AddressSpace.EndpointUrl
+        @AddressSpace.Endpoint
     </MudChip>
     @if (_snapshot is not null && !_busy)
     {
@@ -145,7 +145,7 @@ else if (_snapshot is not null)
 @code {
     /// <summary>The server to browse. Owned by the caller, which may keep it to make reopening instant.</summary>
     [Parameter, EditorRequired]
-    public OpcUaAddressSpace AddressSpace { get; set; } = default!;
+    public DataSourceAddressSpace AddressSpace { get; set; } = default!;
 
     /// <summary>The paths picked already; these are marked and cannot be picked again.</summary>
     [Parameter, EditorRequired]

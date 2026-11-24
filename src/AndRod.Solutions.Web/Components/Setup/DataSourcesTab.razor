@@ -10,8 +10,12 @@
     <MudSpacer />
     <CheckHealthButton />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-               OnClick="CreateAsync">
+               OnClick="() => EditAsync(DataSourceKinds.OPC_UA, null)">
         New OPC UA source
+    </MudButton>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+               OnClick="() => EditAsync(DataSourceKinds.S7_PLUS, null)">
+        New S7 source
     </MudButton>
 </MudStack>
 
@@ -41,7 +45,7 @@
             </MudTooltip>
             <MudTooltip Text="Edit">
                 <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
-                               OnClick="() => EditAsync(context.Id)" />
+                               OnClick="() => EditAsync(context.Kind, context.Id)" />
             </MudTooltip>
             <MudTooltip Text="@(context.RouteNames.Count > 0 ? "Used by routes; change or delete them first" : "Delete")">
                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
@@ -67,14 +71,20 @@
         _loading = false;
     }
 
-    private Task CreateAsync() => EditAsync(null);
-
-    private async Task EditAsync(DataSourceId? id)
+    private async Task EditAsync(string kind, DataSourceId? id)
     {
-        DialogParameters<OpcUaDataSourceDialog> parameters = new() { { x => x.Id, id } };
-        string title = id is null ? "New OPC UA data source" : "Edit OPC UA data source";
+        string verb = id is null ? "New" : "Edit";
+        bool saved = kind == DataSourceKinds.S7_PLUS
+            ? await DialogService.ShowAndWaitAsync(
+                $"{verb} S7comm-Plus data source",
+                new DialogParameters<S7PlusDataSourceDialog> { { x => x.Id, id } }
+            )
+            : await DialogService.ShowAndWaitAsync(
+                $"{verb} OPC UA data source",
+                new DialogParameters<OpcUaDataSourceDialog> { { x => x.Id, id } }
+            );
 
-        if (await DialogService.ShowAndWaitAsync(title, parameters))
+        if (saved)
         {
             await LoadAsync();
         }
@@ -82,7 +92,11 @@
 
     private async Task EditVariablesAsync(DataSourceSummary source)
     {
-        DialogParameters<DataSourceVariablesDialog> parameters = new() { { x => x.Id, source.Id } };
+        DialogParameters<DataSourceVariablesDialog> parameters = new()
+        {
+            { x => x.Id, source.Id },
+            { x => x.Kind, source.Kind },
+        };
         await DialogService.ShowAndWaitAsync($"Variables of {source.Name}", parameters, MaxWidth.ExtraLarge);
 
         // Variables are saved as they are added or removed, so reload also when the dialog is just closed.

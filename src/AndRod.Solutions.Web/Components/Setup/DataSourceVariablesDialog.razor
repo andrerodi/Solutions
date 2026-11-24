@@ -1,16 +1,21 @@
 @implements IAsyncDisposable
 @using AndRod.Solutions.Application.DataSources
 @using AndRod.Solutions.Application.DataSources.AddDataSourceVariables
+@using AndRod.Solutions.Application.DataSources.AddS7PlusDataSourceVariables
+@using AndRod.Solutions.Application.DataSources.GetDataSources
 @using AndRod.Solutions.Application.DataSources.GetOpcUaDataSource
 @using AndRod.Solutions.Application.DataSources.GetOpcUaDataSourceConnection
+@using AndRod.Solutions.Application.DataSources.GetS7PlusDataSource
+@using AndRod.Solutions.Application.DataSources.GetS7PlusDataSourceConnection
 @using AndRod.Solutions.Application.DataSources.RemoveDataSourceVariable
 @using AndRod.Solutions.Domain.DataSources
 @using AndRod.Solutions.Domain.DataSources.OpcUa
+@using AndRod.Solutions.Domain.DataSources.S7Plus
 @inject ScopedMediator Mediator
 @inject DataSourceConnectorProvider ConnectorProvider
 @inject ISnackbar Snackbar
 
-@* Picks the variables of an OPC UA data source by browsing its server. Each change is saved at once. *@
+@* Picks the variables of a data source by browsing its server or PLC. Each change is saved at once. *@
 
 <MudDialog>
     <DialogContent>
@@ -26,7 +31,8 @@
         <MudStack Row AlignItems="AlignItems.Center" Class="mb-2">
             <MudText Typo="Typo.h6">Variables (@_variables.Count)</MudText>
             <MudSpacer />
-            <MudTextField @bind-Value="_manualPath" Label="Add by node id" Placeholder="ns=2;s=Machine1.Temperature"
+            <MudTextField @bind-Value="_manualPath" Label="@(IsS7Plus ? "Add by symbol path" : "Add by node id")"
+                          Placeholder="@(IsS7Plus ? "dbD_Recipe.Recipe.Steps[0]" : "ns=2;s=Machine1.Temperature")"
                           Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 22rem"
                           OnKeyDown="AddManualOnEnterAsync" Immediate />
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
@@ -38,7 +44,7 @@
         @if (_variables.Count == 0)
         {
             <MudText Color="Color.Secondary">
-                No variables yet. Pick them in the tree above, or enter a node id.
+                No variables yet. Pick them in the tree above, or enter a @(IsS7Plus ? "symbol path" : "node id").
             </MudText>
         }
         else
@@ -75,7 +81,13 @@
     [Parameter, EditorRequired]
     public DataSourceId Id { get; set; }
 
-    private OpcUaAddressSpace? _addressSpace;
+    /// <summary>The protocol of the data source, see <see cref="DataSourceSummary.Kind"/>.</summary>
+    [Parameter, EditorRequired]
+    public string Kind { get; set; } = "";
+
+    private bool IsS7Plus => Kind == DataSourceKinds.S7_PLUS;
+
+    private DataSourceAddressSpace? _addressSpace;
     private IReadOnlyList<DataSourceVariableDetails> _variables = [];
     private IReadOnlySet<string> _paths = new HashSet<string>();
     private IReadOnlyList<string>? _errors;
@@ -84,29 +96,42 @@
 
     protected override async Task OnInitializedAsync()
     {
-        Result<OpcUaDataSourceConfiguration> connection = await Mediator.QueryAsync(
-            new GetOpcUaDataSourceConnectionQuery(Id)
-        );
-
-        if (connection.IsSuccess)
-        {
-            _addressSpace = new OpcUaAddressSpace(ConnectorProvider, connection.Value);
-        }
+        _addressSpace = IsS7Plus ? await S7PlusAddressSpaceAsync() : await OpcUaAddressSpaceAsync();
 
         await LoadAsync();
     }
 
+    private async Task<DataSourceAddressSpace?> OpcUaAddressSpaceAsync()
+    {
+        Result<OpcUaDataSourceConfiguration> connection = await Mediator.QueryAsync(
+            new GetOpcUaDataSourceConnectionQuery(Id)
+        );
+
+        return connection.IsSuccess ? DataSourceAddressSpace.ForOpcUa(ConnectorProvider, connection.Value) : null;
+    }
+
+    private async Task<DataSourceAddressSpace?> S7PlusAddressSpaceAsync()
+    {
+        Result<S7PlusDataSourceConfiguration> connection = await Mediator.QueryAsync(
+            new GetS7PlusDataSourceConnectionQuery(Id)
+        );
+
+        return connection.IsSuccess ? DataSourceAddressSpace.ForS7Plus(ConnectorProvider, connection.Value) : null;
+    }
+
     private async Task LoadAsync()
     {
-        Result<OpcUaDataSourceDetails> details = await Mediator.QueryAsync(new GetOpcUaDataSourceQuery(Id));
+        Result<IReadOnlyList<DataSourceVariableDetails>> variables = IsS7Plus
+            ? (await Mediator.QueryAsync(new GetS7PlusDataSourceQuery(Id))).Map(d => d.Variables)
+            : (await Mediator.QueryAsync(new GetOpcUaDataSourceQuery(Id))).Map(d => d.Variables);
 
-        if (!details.IsSuccess)
+        if (!variables.IsSuccess)
         {
-            _errors = ResultMessages.Of(details);
+            _errors = ResultMessages.Of(variables);
             return;
         }
 
-        _variables = details.Value.Variables;
+        _variables = variables.Value;
         _paths = _variables.Select(v => v.Path).ToHashSet(StringComparer.Ordinal);
     }
 
@@ -146,7 +171,7 @@
                 return true;
             }
 
-            Result<int> added = await Mediator.SendAsync(new AddDataSourceVariablesCommand(Id, [new(path, name)]));
+            Result<string?> added = await AddVariableAsync(new NewDataSourceVariable(path, name));
 
             if (!added.IsSuccess)
             {
@@ -155,6 +180,12 @@
             }
 
             Snackbar.Add($"Added {displayed}.", Severity.Success);
+
+            if (added.Value is { } warning)
+            {
+                Snackbar.Add(warning, Severity.Warning);
+            }
+
             await LoadAsync();
             return true;
         }
@@ -162,6 +193,23 @@
         {
             _busy = false;
         }
+    }
+
+    /// <summary>Adds the variable; the result is a warning to show, e.g. that the poll budget was not checked.</summary>
+    private async Task<Result<string?>> AddVariableAsync(NewDataSourceVariable variable)
+    {
+        if (IsS7Plus)
+        {
+            Result<AddS7PlusVariablesOutcome> added = await Mediator.SendAsync(
+                new AddS7PlusDataSourceVariablesCommand(Id, [variable])
+            );
+
+            return added.Map(outcome => outcome.Warning);
+        }
+
+        Result<int> addedOpcUa = await Mediator.SendAsync(new AddDataSourceVariablesCommand(Id, [variable]));
+
+        return addedOpcUa.Map(_ => (string?)null);
     }
 
     private async Task RemoveAsync(DataSourceVariableDetails variable)

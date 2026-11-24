@@ -4,6 +4,7 @@ using AndRod.Solutions.Application.DataSources.CreateS7PlusDataSource;
 using AndRod.Solutions.Application.DataSources.GetDataSources;
 using AndRod.Solutions.Application.DataSources.GetOpcUaDataSource;
 using AndRod.Solutions.Application.DataSources.GetS7PlusDataSource;
+using AndRod.Solutions.Application.DataSources.GetS7PlusDataSourceConnection;
 using AndRod.Solutions.Application.DataSources.RemoveDataSourceVariable;
 using AndRod.Solutions.Application.DataSources.S7Plus;
 using AndRod.Solutions.Application.DataSources.UpdateS7PlusDataSource;
@@ -299,6 +300,32 @@ public sealed class S7PlusDataSourceSetupTests : IAsyncDisposable
         Assert.Equal("S7comm-Plus", summary.Kind);
         Assert.Equal("192.168.2.150", summary.Endpoint);
         Assert.Equal(1, summary.VariableCount);
+    }
+
+    [Fact]
+    public async Task GetConnection_ReturnsConfigurationWithPassword()
+    {
+        DataSourceId id = (await CreateAsync()).Value;
+
+        Result<S7PlusDataSourceConfiguration> connection = await _host.QueryAsync(
+            new GetS7PlusDataSourceConnectionQuery(id)
+        );
+
+        Assert.True(connection.IsSuccess);
+        Assert.Equal("192.168.2.150", connection.Value.Host);
+        Assert.Equal(S7PlusSecurityMode.Tls, connection.Value.SecurityMode);
+        Assert.Equal("operator", connection.Value.UserName);
+        Assert.Equal("s3cret", connection.Value.Password.Value);
+    }
+
+    [Fact]
+    public async Task GetConnection_Unknown_NotFound()
+    {
+        Result<S7PlusDataSourceConfiguration> connection = await _host.QueryAsync(
+            new GetS7PlusDataSourceConnectionQuery(DataSourceId.New())
+        );
+
+        Assert.Equal(ResultStatus.NotFound, connection.Status);
     }
 
     [Fact]

@@ -7,7 +7,7 @@ namespace AndRod.Solutions.Application.DataSources.GetDataSources;
 public sealed record GetDataSourcesQuery : IQuery<IReadOnlyList<DataSourceSummary>>;
 
 /// <summary>A data source as listed on the setup page.</summary>
-/// <param name="Kind">The protocol, e.g. <c>OPC UA</c>.</param>
+/// <param name="Kind">The protocol, one of <see cref="DataSourceKinds"/>.</param>
 /// <param name="Endpoint">Where it connects to, e.g. <c>opc.tcp://plc:4840</c>.</param>
 /// <param name="RouteNames">The routes that read from it; it cannot be deleted while there are any.</param>
 public sealed record DataSourceSummary(
@@ -18,3 +18,10 @@ public sealed record DataSourceSummary(
     int VariableCount,
     IReadOnlyList<string> RouteNames
 );
+
+/// <summary>The values of <see cref="DataSourceSummary.Kind"/>.</summary>
+public static class DataSourceKinds
+{
+    public const string OPC_UA = "OPC UA";
+    public const string S7_PLUS = "S7comm-Plus";
+}

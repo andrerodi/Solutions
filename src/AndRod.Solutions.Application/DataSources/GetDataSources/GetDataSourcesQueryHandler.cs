@@ -41,8 +41,8 @@ internal sealed class GetDataSourcesQueryHandler(IAppDbContext db)
     private static string Kind(DataSource source) =>
         source switch
         {
-            OpcUaDataSource => "OPC UA",
-            S7PlusDataSource => "S7comm-Plus",
+            OpcUaDataSource => DataSourceKinds.OPC_UA,
+            S7PlusDataSource => DataSourceKinds.S7_PLUS,
             _ => source.GetType().Name,
         };
 
