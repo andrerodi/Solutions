@@ -44,7 +44,8 @@ public sealed class S7PlusDataSourceSetupTests : IAsyncDisposable
         long version,
         string name = "Press 1",
         string? newPassword = null,
-        TimeSpan? poll = null
+        TimeSpan? poll = null,
+        bool clearPassword = false
     ) =>
         _host.SendAsync(
             new UpdateS7PlusDataSourceCommand(
@@ -56,7 +57,8 @@ public sealed class S7PlusDataSourceSetupTests : IAsyncDisposable
                 "operator",
                 newPassword,
                 poll ?? Poll,
-                Max
+                Max,
+                clearPassword
             )
         );
 
@@ -150,6 +152,36 @@ public sealed class S7PlusDataSourceSetupTests : IAsyncDisposable
         Result<PollBudgetCheck> updated = await UpdateAsync(id, (await DetailsAsync(id)).Version, newPassword: "");
 
         Assert.True(updated.IsSuccess, string.Join("; ", updated.Errors));
+        Assert.Equal("s3cret", (await LoadAsync(id)).Configuration.Password.Value);
+    }
+
+    [Fact]
+    public async Task Update_ClearPassword_RemovesStoredPassword()
+    {
+        DataSourceId id = (await CreateAsync()).Value;
+
+        Result<PollBudgetCheck> updated = await UpdateAsync(id, (await DetailsAsync(id)).Version, clearPassword: true);
+
+        Assert.True(updated.IsSuccess, string.Join("; ", updated.Errors));
+        Assert.False((await DetailsAsync(id)).HasPassword);
+        Assert.Equal("", (await LoadAsync(id)).Configuration.Password.Value);
+        // Another login: the poll budget is checked against it.
+        await _host.BudgetCheck.ReceivedWithAnyArgs(1).CheckAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task Update_ClearPasswordWithNewPassword_IsInvalid()
+    {
+        DataSourceId id = (await CreateAsync()).Value;
+
+        Result<PollBudgetCheck> updated = await UpdateAsync(
+            id,
+            (await DetailsAsync(id)).Version,
+            newPassword: "other",
+            clearPassword: true
+        );
+
+        Assert.Equal(ResultStatus.Invalid, updated.Status);
         Assert.Equal("s3cret", (await LoadAsync(id)).Configuration.Password.Value);
     }
 

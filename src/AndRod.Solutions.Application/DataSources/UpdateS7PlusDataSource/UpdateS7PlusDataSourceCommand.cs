@@ -13,7 +13,8 @@ namespace AndRod.Solutions.Application.DataSources.UpdateS7PlusDataSource;
 /// </summary>
 /// <param name="Version">The version the edit is based on, see <c>S7PlusDataSourceDetails.Version</c>.</param>
 /// <param name="UserName">The user to log in as, for PLCs with user management; empty for none.</param>
-/// <param name="NewPassword">A new password; empty keeps the stored one.</param>
+/// <param name="NewPassword">A new password; empty keeps the stored one (or, with <paramref name="ClearPassword"/>, none).</param>
+/// <param name="ClearPassword">Removes the stored password; <paramref name="NewPassword"/> must then be empty.</param>
 /// <returns>
 /// Whether the poll budget was checked, with a warning to show if it could not be;
 /// <see cref="ResultStatus.Invalid"/> (nothing saved) if a data source's max poll interval would break.
@@ -27,12 +28,13 @@ public sealed record UpdateS7PlusDataSourceCommand(
     string? UserName,
     string? NewPassword,
     TimeSpan PollInterval,
-    TimeSpan MaxPollInterval
+    TimeSpan MaxPollInterval,
+    bool ClearPassword = false
 ) : ICommand<Result<PollBudgetCheck>>
 {
     // The password must not end up in logs.
     public override string ToString() =>
-        $"{nameof(UpdateS7PlusDataSourceCommand)} {{ Id = {Id}, Version = {Version}, Name = {Name}, Host = {Host}, SecurityMode = {SecurityMode}, UserName = {UserName}, PollInterval = {PollInterval}, MaxPollInterval = {MaxPollInterval} }}";
+        $"{nameof(UpdateS7PlusDataSourceCommand)} {{ Id = {Id}, Version = {Version}, Name = {Name}, Host = {Host}, SecurityMode = {SecurityMode}, UserName = {UserName}, PollInterval = {PollInterval}, MaxPollInterval = {MaxPollInterval}, ClearPassword = {ClearPassword} }}";
 }
 
 internal sealed class UpdateS7PlusDataSourceCommandValidator : AbstractValidator<UpdateS7PlusDataSourceCommand>
@@ -41,5 +43,9 @@ internal sealed class UpdateS7PlusDataSourceCommandValidator : AbstractValidator
     {
         RuleFor(x => x.Name).NotEmpty().WithMessage("Name is required.");
         RuleFor(x => x.Host).NotEmpty().WithMessage("Host is required.");
+        RuleFor(x => x.NewPassword)
+            .Empty()
+            .When(x => x.ClearPassword)
+            .WithMessage("A new password cannot be set while the password is being cleared.");
     }
 }

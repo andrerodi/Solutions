@@ -44,7 +44,7 @@ internal sealed class UpdateS7PlusDataSourceCommandHandler(
         Result<(string UserName, Secret Password)> login = S7PlusLogin.Resolve(
             command.UserName,
             command.NewPassword,
-            configuration.Password
+            command.ClearPassword ? Secret.Empty : configuration.Password
         );
 
         if (!login.IsSuccess)
