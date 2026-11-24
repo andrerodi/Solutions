@@ -930,6 +930,14 @@ internal sealed class S7PlusPoller : IAsyncDisposable
             resolved[i] = new ResolvedVariable(variables[i], node, node is null ? [] : [.. node.LeafPaths()]);
         }
 
+        string[] leaves = [.. resolved.SelectMany(variable => variable.Leaves).Distinct(StringComparer.Ordinal)];
+
+        // Now, not on each read. A leaf the PLC has no tag for reads as Bad("unknown symbol"), which the health names.
+        if (leaves.Length > 0)
+        {
+            await plc.ResolveTagsAsync(leaves, ct);
+        }
+
         return resolved;
     }
 

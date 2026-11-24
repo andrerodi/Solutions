@@ -149,6 +149,9 @@ internal sealed class S7PlusPollBudgetCheck(
             return new Measurement(TimeSpan.Zero, 0);
         }
 
+        // Resolved before measuring, as the poller does when subscribing, so the reads time only reading.
+        await plc.ResolveTagsAsync(leaves, ct);
+
         TimeSpan[] durations = new TimeSpan[MEASURED_READS];
 
         for (int i = 0; i < durations.Length; i++)

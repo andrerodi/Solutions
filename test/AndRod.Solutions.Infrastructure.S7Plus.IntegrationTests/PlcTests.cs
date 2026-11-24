@@ -66,6 +66,9 @@ public sealed class PlcTests(ITestOutputHelper output)
         Assert.NotNull(recipe);
         string[] leaves = [.. recipe.LeafPaths().Take(1_500)];
         Assert.Equal(1_500, leaves.Length);
+        Stopwatch resolving = Stopwatch.StartNew();
+        Assert.Empty(await plc.ResolveTagsAsync(leaves, Ct));
+        output.WriteLine($"Resolved {leaves.Length} tags in {resolving.ElapsedMilliseconds} ms.");
 
         Stopwatch stopwatch = Stopwatch.StartNew();
         IReadOnlyDictionary<string, LeafValue> values = await plc.ReadAsync(leaves, Ct);
@@ -79,11 +82,10 @@ public sealed class PlcTests(ITestOutputHelper output)
     public async Task Read_UnknownPath_IsBad()
     {
         await using DriverS7PlusPlc plc = await TestPlc.ConnectAsync();
+        string[] paths = ["dbD_GlobalSettings.LifeBit", "dbD_GlobalSettings.NoSuchMember"];
 
-        IReadOnlyDictionary<string, LeafValue> values = await plc.ReadAsync(
-            ["dbD_GlobalSettings.LifeBit", "dbD_GlobalSettings.NoSuchMember"],
-            Ct
-        );
+        Assert.Equal(["dbD_GlobalSettings.NoSuchMember"], await plc.ResolveTagsAsync(paths, Ct));
+        IReadOnlyDictionary<string, LeafValue> values = await plc.ReadAsync(paths, Ct);
 
         Assert.True(values["dbD_GlobalSettings.LifeBit"].IsSuccess);
         Assert.IsType<bool>(values["dbD_GlobalSettings.LifeBit"].Value);
@@ -124,12 +126,17 @@ public sealed class PlcTests(ITestOutputHelper output)
     public async Task InvalidateSymbols_ThenResolveAndRead_StillWorks()
     {
         await using DriverS7PlusPlc plc = await TestPlc.ConnectAsync();
-        await plc.ReadAsync(["dbD_GlobalSettings.LifeBit"], Ct);
+        string[] lifeBit = ["dbD_GlobalSettings.LifeBit"];
+        await plc.ResolveTagsAsync(lifeBit, Ct);
+        Assert.True((await plc.ReadAsync(lifeBit, Ct))[lifeBit[0]].IsSuccess);
 
         await plc.InvalidateSymbolsAsync(Ct);
 
+        // Invalidated: not read until resolved again.
+        Assert.Equal(LeafValue.Bad("unknown symbol"), (await plc.ReadAsync(lifeBit, Ct))[lifeBit[0]]);
         Assert.NotNull(await plc.ResolveAsync("dbD_GlobalSettings", Ct));
-        Assert.True((await plc.ReadAsync(["dbD_GlobalSettings.LifeBit"], Ct))["dbD_GlobalSettings.LifeBit"].IsSuccess);
+        Assert.Empty(await plc.ResolveTagsAsync(lifeBit, Ct));
+        Assert.True((await plc.ReadAsync(lifeBit, Ct))[lifeBit[0]].IsSuccess);
     }
 
     [Fact]

@@ -26,6 +26,12 @@ internal sealed class DriverS7PlusPlc : IS7PlusPlc
     /// </summary>
     internal const int READ_CHUNK_SIZE = 1_000;
 
+    /// <summary>
+    /// How long resolving tags may take: the driver browses the whole symbol catalog once, which for a large program
+    /// takes far longer than the 5 s request timeout (its README suggests 2 minutes).
+    /// </summary>
+    internal static readonly TimeSpan TagResolveTimeout = TimeSpan.FromMinutes(2);
+
     private readonly S7CommPlusClient _client;
     private readonly S7CommPlusSymbolBrowser _browser;
     private readonly ILogger _logger;
@@ -80,6 +86,56 @@ internal sealed class DriverS7PlusPlc : IS7PlusPlc
         S7CommPlusBrowseNode? node = await FindNodeAsync(symbolPath, ct);
 
         return node is null ? null : await ExpandAsync(node, ct);
+    }
+
+    /// <remarks>
+    /// One catalog lookup (<c>GetTagsBySymbolsAsync</c>) for all paths not resolved yet, under
+    /// <see cref="TagResolveTimeout"/> rather than the request timeout; the driver keeps the catalog until it is
+    /// invalidated. A non-transient failure is thrown as <see cref="S7PlusConnectionLostException"/>.
+    /// </remarks>
+    public async Task<IReadOnlySet<string>> ResolveTagsAsync(IReadOnlyCollection<string> leafPaths, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(leafPaths);
+
+        string[] unresolved =
+        [
+            .. leafPaths.Where(path => !_tags.ContainsKey(path) && !_unknown.Contains(path)).Distinct(StringComparer.Ordinal),
+        ];
+
+        if (unresolved.Length > 0)
+        {
+            IReadOnlyDictionary<string, PlcTag> resolved;
+
+            try
+            {
+                resolved = await _client.ExecuteWithTimeoutAsync(
+                    TagResolveTimeout,
+                    token => _client.GetTagsBySymbolsAsync(unresolved, token),
+                    ct
+                );
+            }
+            catch (S7CommPlusException exception) when (!exception.IsTransient && !ct.IsCancellationRequested)
+            {
+                throw new S7PlusConnectionLostException(
+                    $"S7 PLC connection failed and cannot recover by itself: {exception.Message}",
+                    exception
+                );
+            }
+
+            foreach (string path in unresolved)
+            {
+                if (resolved.TryGetValue(path, out PlcTag? tag))
+                {
+                    _tags[path] = tag;
+                }
+                else
+                {
+                    _unknown.Add(path);
+                }
+            }
+        }
+
+        return leafPaths.Where(_unknown.Contains).ToHashSet(StringComparer.Ordinal);
     }
 
     public async Task<IReadOnlyDictionary<string, LeafValue>> ReadAsync(
@@ -204,32 +260,12 @@ internal sealed class DriverS7PlusPlc : IS7PlusPlc
         return chunk.ToDictionary(path => path, _ => bad, StringComparer.Ordinal);
     }
 
-    /// <summary>Resolves the chunk's paths to tags (once per path) and reads them in one driver request.</summary>
+    /// <summary>Reads the chunk's resolved tags in one driver request; the others are unknown.</summary>
     private async Task<IReadOnlyDictionary<string, LeafValue>> ReadChunkFromPlcAsync(
         IReadOnlyList<string> chunk,
         CancellationToken ct
     )
     {
-        string[] unresolved = [.. chunk.Where(path => !_tags.ContainsKey(path) && !_unknown.Contains(path))];
-
-        if (unresolved.Length > 0)
-        {
-            // One catalog lookup for all of them; the driver caches the catalog until it is invalidated.
-            IReadOnlyDictionary<string, PlcTag> resolved = await _client.GetTagsBySymbolsAsync(unresolved, ct);
-
-            foreach (string path in unresolved)
-            {
-                if (resolved.TryGetValue(path, out PlcTag? tag))
-                {
-                    _tags[path] = tag;
-                }
-                else
-                {
-                    _unknown.Add(path);
-                }
-            }
-        }
-
         Dictionary<string, LeafValue> values = new(chunk.Count, StringComparer.Ordinal);
         List<string> known = new(chunk.Count);
 

@@ -124,6 +124,43 @@ internal sealed class FakeS7PlusPlc(TimeProvider time) : IS7PlusPlc
         return Tree.GetValueOrDefault(symbolPath);
     }
 
+    /// <summary>Leaf paths resolved to tags (until invalidated); <see cref="ReadAsync"/> reads only these.</summary>
+    public ConcurrentDictionary<string, bool> ResolvedTags { get; } = new(StringComparer.Ordinal);
+
+    public int TagResolveCount;
+
+    /// <summary>Thrown by the next <see cref="ResolveTagsAsync"/>, then cleared.</summary>
+    public Exception? TagResolveFailure { get; set; }
+
+    public async Task<IReadOnlySet<string>> ResolveTagsAsync(IReadOnlyCollection<string> leafPaths, CancellationToken ct)
+    {
+        using Call _ = Enter();
+        await Task.Yield();
+        Interlocked.Increment(ref TagResolveCount);
+
+        if (TagResolveFailure is { } failure)
+        {
+            TagResolveFailure = null;
+            throw failure;
+        }
+
+        HashSet<string> unknown = new(StringComparer.Ordinal);
+
+        foreach (string path in leafPaths)
+        {
+            if (Values.ContainsKey(path))
+            {
+                ResolvedTags[path] = true;
+            }
+            else
+            {
+                unknown.Add(path);
+            }
+        }
+
+        return unknown;
+    }
+
     public async Task<IReadOnlyDictionary<string, LeafValue>> ReadAsync(
         IReadOnlyCollection<string> leafPaths,
         CancellationToken ct
@@ -155,6 +192,7 @@ internal sealed class FakeS7PlusPlc(TimeProvider time) : IS7PlusPlc
         return paths.ToDictionary(
             path => path,
             path => !IsConnected ? LeafValue.Bad("error: not connected")
+                : !ResolvedTags.ContainsKey(path) ? LeafValue.Bad("unknown symbol")
                 : Values.TryGetValue(path, out LeafValue? value) ? value
                 : LeafValue.Bad("unknown symbol"),
             StringComparer.Ordinal
@@ -175,6 +213,7 @@ internal sealed class FakeS7PlusPlc(TimeProvider time) : IS7PlusPlc
         using Call _ = Enter();
         await Task.Yield();
         Interlocked.Increment(ref InvalidateCount);
+        ResolvedTags.Clear();
     }
 
     public async Task<bool> IsRunningAsync(CancellationToken ct)

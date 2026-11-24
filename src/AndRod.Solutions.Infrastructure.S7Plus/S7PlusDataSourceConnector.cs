@@ -353,9 +353,20 @@ internal sealed class S7PlusDataSourceConnector : IDataSourceConnector
         }
 
         string[] leaves = [.. nodes.OfType<S7PlusNode>().SelectMany(node => node.LeafPaths()).Distinct(StringComparer.Ordinal)];
-        DateTimeOffset started = _time.GetUtcNow();
-        IReadOnlyDictionary<string, LeafValue> values =
-            leaves.Length > 0 ? await plc.ReadAsync(leaves, ct) : new Dictionary<string, LeafValue>();
+        IReadOnlyDictionary<string, LeafValue> values = new Dictionary<string, LeafValue>();
+        DateTimeOffset started;
+
+        if (leaves.Length > 0)
+        {
+            await plc.ResolveTagsAsync(leaves, ct);
+            started = _time.GetUtcNow();
+            values = await plc.ReadAsync(leaves, ct);
+        }
+        else
+        {
+            started = _time.GetUtcNow();
+        }
+
         DateTimeOffset finished = _time.GetUtcNow();
 
         DataPoint[] dataPoints = new DataPoint[variables.Length];

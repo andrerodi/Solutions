@@ -80,6 +80,45 @@ public sealed class S7PlusPollerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Tags_ResolvedWhenSubscribing_NotOnEachRead()
+    {
+        _plc.AddLeaf("DB.A", 1);
+        _plc.AddStructure("DB.S", ("x", 3));
+        await _poller.StartAsync(Ct);
+        S7PlusDataSource source = Source("Press", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "DB.A", "DB.S");
+
+        await using PollSubscription subscription = await _poller.SubscribeAsync(source, Ct);
+
+        Assert.Equal(1, _plc.TagResolveCount);
+        Assert.Equal(["DB.A", "DB.S.x"], _plc.ResolvedTags.Keys.Order(StringComparer.Ordinal));
+        await PassAsync();
+        await AdvanceToPassAsync(TimeSpan.FromSeconds(1));
+        await AdvanceToPassAsync(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(1, _plc.TagResolveCount);
+        Assert.All(Drain(subscription), u => Assert.Equal(DataQuality.Good, u.Quality));
+        Assert.Equal(HealthStatus.Healthy, _poller.TimingOf(source.Id)!.Status);
+    }
+
+    [Fact]
+    public async Task Tags_TransientResolveFailure_FailsTheSubscribe()
+    {
+        _plc.AddLeaf("DB.A", 1);
+        await _poller.StartAsync(Ct);
+        S7CommPlusConnectionException failure = new("GetTags", "x", 1, true, "timed out");
+        _plc.TagResolveFailure = failure;
+        S7PlusDataSource source = Source("Press", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "DB.A");
+
+        Assert.Same(failure, await Assert.ThrowsAsync<S7CommPlusConnectionException>(() => _poller.SubscribeAsync(source, Ct)));
+
+        Assert.False(_poller.IsBroken);
+        Assert.Null(_poller.TimingOf(source.Id));
+        await using PollSubscription subscription = await _poller.SubscribeAsync(source, Ct);
+        await PassAsync();
+        Assert.Equal(DataQuality.Good, Assert.Single(Drain(subscription)).Quality);
+    }
+
+    [Fact]
     public async Task UnchangedValues_EmitNothing()
     {
         _plc.AddLeaf("DB.A", 1);

@@ -18,8 +18,16 @@ internal interface IS7PlusPlc : IAsyncDisposable
     Task<S7PlusNode?> ResolveAsync(string symbolPath, CancellationToken ct);
 
     /// <summary>
+    /// Resolves leaf paths to the PLC's tags for <see cref="ReadAsync"/>, each once until
+    /// <see cref="InvalidateSymbolsAsync"/>; returns the paths the PLC has no tag for. Runs under its own, longer timeout
+    /// (a large symbol catalog takes a while). A failure propagates.
+    /// </summary>
+    Task<IReadOnlySet<string>> ResolveTagsAsync(IReadOnlyCollection<string> leafPaths, CancellationToken ct);
+
+    /// <summary>
     /// One value per path; chunked at 1,000 per driver ReadAsync. A chunk that times out →
-    /// <c>LeafValue.Bad("timeout")</c> for its paths.
+    /// <c>LeafValue.Bad("timeout")</c> for its paths. Reads only paths resolved by <see cref="ResolveTagsAsync"/>;
+    /// any other path is <c>LeafValue.Bad("unknown symbol")</c>, without asking the PLC.
     /// </summary>
     /// <exception cref="S7PlusConnectionLostException">
     /// A non-transient failure (<c>S7CommPlusException.IsTransient == false</c>, e.g. legitimation).
