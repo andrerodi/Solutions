@@ -1,0 +1,56 @@
+@* A line chart of the system page over the recent history; a gap where a value is missing. *@
+
+<MudPaper Outlined Class="pa-4">
+    <MudText Typo="Typo.subtitle1">@Title</MudText>
+    @if (Labels.Length < 2)
+    {
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="py-8" Align="Align.Center">
+            Collecting data…
+        </MudText>
+    }
+    else
+    {
+        <MudChart T="double" ChartType="ChartType.Line" ChartSeries="_series" ChartLabels="Labels"
+                  ChartOptions="_options" Height="220px" Width="100%" />
+    }
+</MudPaper>
+
+@code {
+    /// <summary>The number of time labels along the X axis.</summary>
+    private const int LABEL_COUNT = 6;
+
+    private List<ChartSeries<double>> _series = [];
+    private LineChartOptions _options = new();
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    /// <summary>One time label per point.</summary>
+    [Parameter, EditorRequired]
+    public string[] Labels { get; set; } = [];
+
+    /// <summary>Per series a name and one value per label.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<(string Name, double?[] Values)> Series { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public Func<double, string> Format { get; set; } = v => v.ToString("N0");
+
+    /// <summary>The top of the Y axis unless a value exceeds it, e.g. 1 for 100 %.</summary>
+    [Parameter]
+    public double? SuggestedMax { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        _series = [.. Series.Select(s => new ChartSeries<double> { Name = s.Name, Data = new ChartData<double>(s.Values) })];
+        _options = new LineChartOptions
+        {
+            ShowDataMarkers = false,
+            YAxisToStringFunc = Format,
+            YAxisSuggestedMax = SuggestedMax,
+            // Round spacing that fits the values; the default (every 20 units) suits none of these scales.
+            YAxisTicks = 0,
+            XAxisLabelInterval = Math.Max(1, Labels.Length / LABEL_COUNT),
+        };
+    }
+}

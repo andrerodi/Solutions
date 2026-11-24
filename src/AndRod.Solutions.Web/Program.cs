@@ -8,11 +8,13 @@ using AndRod.Solutions.Infrastructure.Mqtt.DependencyInjection;
 using AndRod.Solutions.Infrastructure.OpcUa.DependencyInjection;
 using AndRod.Solutions.Infrastructure.Persistence;
 using AndRod.Solutions.Infrastructure.S7Plus.DependencyInjection;
+using AndRod.Solutions.Infrastructure.SystemUsage;
 using AndRod.Solutions.Web.Components;
 using AndRod.Solutions.Web.Health;
 using AndRod.Solutions.Web.Setup;
 using AndRod.Solutions.Web.Telemetry;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using MudBlazor.Services;
 
@@ -35,7 +37,12 @@ builder
     .AddS7PlusInfrastructure()
     .AddMqttInfrastructure()
     .AddRouteRunner(o => builder.Configuration.GetSection(RouteRunnerOptions.SECTION_NAME).Bind(o))
-    .AddPartnerHealthMonitor(o => builder.Configuration.GetSection(PartnerHealthOptions.SECTION_NAME).Bind(o));
+    .AddPartnerHealthMonitor(o => builder.Configuration.GetSection(PartnerHealthOptions.SECTION_NAME).Bind(o))
+    .AddSystemUsage(o =>
+    {
+        builder.Configuration.GetSection(SystemUsageOptions.SECTION_NAME).Bind(o);
+        o.DatabasePath ??= SqliteDatabasePath(connectionString);
+    });
 
 builder.Services.AddHealthChecks().AddCheck<PartnersHealthCheck>(PartnersHealthCheck.NAME);
 
@@ -70,3 +77,10 @@ app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthR
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
 await app.RunAsync();
+
+// The database file of a SQLite connection string; null for an in-memory database.
+static string? SqliteDatabasePath(string connectionString)
+{
+    SqliteConnectionStringBuilder sqlite = new(connectionString);
+    return sqlite.Mode == SqliteOpenMode.Memory || sqlite.DataSource is "" or ":memory:" ? null : sqlite.DataSource;
+}
