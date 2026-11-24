@@ -148,7 +148,33 @@ public sealed class PlcTests(ITestOutputHelper output)
         Assert.Equal(("dbD_GlobalSettings.LifeBit", DataSourceNodeKind.Variable, "Bool"), (lifeBit.Path, lifeBit.Kind, lifeBit.DataType));
         Assert.Contains(result.Nodes, node => node.Name == "dbD_Recipe");
 
+        Assert.DoesNotContain(result.Nodes, node => node.Name is "IArea" or "QArea" or "MArea" or "S7Timers" or "S7Counters");
+
         DataSourceBrowseResult small = await plc.BrowseAsync(maxNodes: 10, Ct);
         Assert.True(small.IsTruncated);
+    }
+
+    [Fact]
+    public async Task Browse_SelectablePaths_Resolve()
+    {
+        await using DriverS7PlusPlc plc = await TestPlc.ConnectAsync();
+        DataSourceBrowseResult result = await plc.BrowseAsync(maxNodes: 200_000, Ct);
+        List<DataSourceNode> all = [.. result.Nodes.SelectMany(Flatten)];
+        // Every data block, every 500th node below them (structures, array elements, leaves), and the last node.
+        DataSourceNode[] sample = [.. result.Nodes, .. all.Where((_, i) => i % 500 == 0), all[^1]];
+        output.WriteLine($"Resolving {sample.Length} of {all.Count} browsed paths.");
+
+        // A fresh PLC, so resolving does not reuse what browsing cached.
+        await using DriverS7PlusPlc fresh = await TestPlc.ConnectAsync();
+
+        foreach (DataSourceNode node in sample.Where(node => node.IsSelectable))
+        {
+            S7PlusNode? resolved = await fresh.ResolveAsync(node.Path, Ct);
+
+            Assert.True(resolved is not null, $"{node.Path} does not resolve");
+            Assert.Equal(node.Kind == DataSourceNodeKind.Variable, resolved.Kind == S7PlusNodeKind.Leaf);
+        }
+
+        static IEnumerable<DataSourceNode> Flatten(DataSourceNode node) => node.Children.SelectMany(Flatten).Prepend(node);
     }
 }
