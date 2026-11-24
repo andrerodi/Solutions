@@ -912,8 +912,14 @@ internal sealed class S7PlusPoller : IAsyncDisposable
         }
         catch (S7CommPlusException exception) when (!stop.IsCancellationRequested)
         {
-            _logger.LogWarning(exception, "Checking the program of PLC {Host} failed; trying again next pass.", Host);
-            _markerCheckDue = true;
+            // Not again with the next pass (every 100 ms at most): that would load the PLC and flood the log. The next
+            // check is a period away, or sooner after a reconnect; the marker is only stored once a check succeeded.
+            _logger.LogWarning(
+                exception,
+                "Checking the program of PLC {Host} failed; trying again in {Seconds} s.",
+                Host,
+                ProgramMarkerPeriod.TotalSeconds
+            );
         }
     }
 

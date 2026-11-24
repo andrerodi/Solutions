@@ -769,6 +769,38 @@ public sealed class S7PlusPollerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task MarkerCheckFails_RetriedAfterThePeriodNotEveryPass()
+    {
+        _plc.AddLeaf("DB.A", 1);
+        await _poller.StartAsync(Ct);
+        await using PollSubscription subscription = await _poller.SubscribeAsync(
+            Source("Press", TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1), "DB.A"),
+            Ct
+        );
+        await PassAsync();
+        int markerReads = _plc.MarkerReads;
+        _plc.MarkerFailure = new S7CommPlusConnectionException("GetPlcStructureXml", "x", 1, true, "busy");
+
+        await AdvanceToPassAsync(S7PlusPoller.ProgramMarkerPeriod);
+        Assert.Equal(markerReads + 1, _plc.MarkerReads);
+
+        // Passes go on every 100 ms; the failed check is not repeated with each.
+        for (int i = 0; i < 20; i++)
+        {
+            await AdvanceToPassAsync(TimeSpan.FromMilliseconds(100));
+        }
+
+        Assert.Equal(markerReads + 1, _plc.MarkerReads);
+        Assert.Equal(1, _log.Count(LogLevel.Warning));
+
+        _plc.MarkerFailure = null;
+        _plc.Marker = "marker-2";
+        await AdvanceToPassAsync(S7PlusPoller.ProgramMarkerPeriod);
+        Assert.Equal(markerReads + 2, _plc.MarkerReads);
+        Assert.Equal(1, _plc.InvalidateCount);
+    }
+
+    [Fact]
     public async Task StartAsync_ConnectFails_Throws()
     {
         InvalidOperationException failure = new("unreachable");
