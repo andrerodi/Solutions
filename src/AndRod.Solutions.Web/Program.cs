@@ -21,12 +21,14 @@ using MudBlazor.Services;
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.AddTelemetry();
 
-string connectionString =
-    builder.Configuration.GetConnectionString("App")
+string connectionString = builder.Configuration.GetConnectionString("App")
     ?? throw new InvalidOperationException("Connection string 'App' is missing.");
-DataProtectionKeyOptions keyOptions =
-    builder.Configuration.GetSection(DataProtectionKeyOptions.SECTION_NAME).Get<DataProtectionKeyOptions>()
-    ?? throw new InvalidOperationException($"Configuration section '{DataProtectionKeyOptions.SECTION_NAME}' is missing.");
+DataProtectionKeyOptions keyOptions = builder
+    .Configuration.GetSection(DataProtectionKeyOptions.SECTION_NAME)
+    .Get<DataProtectionKeyOptions>()
+    ?? throw new InvalidOperationException(
+        $"Configuration section '{DataProtectionKeyOptions.SECTION_NAME}' is missing."
+    );
 
 builder
     .Services.AddBase()
@@ -72,6 +74,7 @@ app.UseHttpsRedirection();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+
 // Reports the latest partner checks; polling it does not connect to the partners.
 app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthResponseWriter.WriteAsync });
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();

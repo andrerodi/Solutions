@@ -92,10 +92,7 @@ public abstract class Entity<TId> : IEntity<TId>, IEquatable<Entity<TId>>
         }
 
         // Transient (uninitialized) entities are only equal to themselves.
-        return GetType() == other.GetType()
-            && Id.IsInitialized()
-            && other.Id.IsInitialized()
-            && Id.Equals(other.Id);
+        return GetType() == other.GetType() && Id.IsInitialized() && other.Id.IsInitialized() && Id.Equals(other.Id);
     }
 
     public override bool Equals(object? obj)
@@ -106,9 +103,7 @@ public abstract class Entity<TId> : IEntity<TId>, IEquatable<Entity<TId>>
     public override int GetHashCode()
     {
         // Reading an uninitialized Vogen id throws, so fall back to reference identity.
-        return Id.IsInitialized()
-            ? HashCode.Combine(GetType(), Id)
-            : RuntimeHelpers.GetHashCode(this);
+        return Id.IsInitialized() ? HashCode.Combine(GetType(), Id) : RuntimeHelpers.GetHashCode(this);
     }
 
     public override string ToString()
@@ -131,9 +126,7 @@ public abstract class Entity<TId> : IEntity<TId>, IEquatable<Entity<TId>>
         ValidationContext<object> context = new(this);
         ValidationResult validationResult = validator.Validate(context);
 
-        return validationResult.IsValid
-            ? Result.Success()
-            : Result.Invalid(validationResult.AsErrors());
+        return validationResult.IsValid ? Result.Success() : Result.Invalid(validationResult.AsErrors());
     }
 
     public static bool operator ==(Entity<TId>? left, Entity<TId>? right) =>

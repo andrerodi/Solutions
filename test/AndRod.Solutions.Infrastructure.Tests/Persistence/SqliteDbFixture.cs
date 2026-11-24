@@ -16,8 +16,7 @@ public sealed class SqliteDb : IDisposable
     /// In-memory key ring shared by all tests. Shared (not per test) because the EF model is cached
     /// per data protection provider; a new provider per test would rebuild the model every time.
     /// </summary>
-    public static readonly IDataProtectionProvider DataProtection =
-        new EphemeralDataProtectionProvider();
+    public static readonly IDataProtectionProvider DataProtection = new EphemeralDataProtectionProvider();
 
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
     private readonly DbContextOptions<AppDbContext> _options;

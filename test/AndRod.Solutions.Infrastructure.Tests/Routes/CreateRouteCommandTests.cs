@@ -45,7 +45,10 @@ public sealed class CreateRouteCommandTests : IAsyncDisposable
         );
         MqttDataTarget target = MqttDataTarget.Create(
             "Mqtt Broker",
-            MqttDataTargetConfiguration.Create(new Uri("mqtt://broker.local"), [MqttTopicLevel.Literal("plant"), MqttTopicLevel.VariableId])
+            MqttDataTargetConfiguration.Create(
+                new Uri("mqtt://broker.local"),
+                [MqttTopicLevel.Literal("plant"), MqttTopicLevel.VariableId]
+            )
         );
         _sourceId = source.Id;
         _targetId = target.Id;
@@ -104,9 +107,8 @@ public sealed class CreateRouteCommandTests : IAsyncDisposable
         Result<RouteId> result = await SendAsync(new("ab", _sourceId, [_targetId]));
 
         Assert.Equal(ResultStatus.Invalid, result.Status);
-        Assert.Contains(
-            result.ValidationErrors,
-            e => e.ErrorMessage == "Route name must be at least 3 characters long."
+        Assert.Contains(result.ValidationErrors, e =>
+            e.ErrorMessage == "Route name must be at least 3 characters long."
         );
         await using AppDbContext db = _db.CreateContext();
         Assert.False(await db.Routes.AnyAsync(Ct));

@@ -9,9 +9,7 @@ public static class DI
     public static IServiceCollection AddDomainServices(this IServiceCollection services)
     {
         // Add validators
-        services.AddValidatorsFromAssemblyContaining<DataSourceValidator>(
-            includeInternalTypes: true
-        );
+        services.AddValidatorsFromAssemblyContaining<DataSourceValidator>(includeInternalTypes: true);
 
         return services;
     }

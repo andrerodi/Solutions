@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text;
-using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Application.Connections;
+using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Infrastructure.OpcUa.Sessions;
 using Microsoft.Extensions.Logging;
 using Opc.Ua;
@@ -69,11 +69,7 @@ internal sealed class OpcUaClient : IAsyncDisposable
         // Captured for the connect only; the key keeps nothing but a hash of the password.
         string password = configuration.Password.Value;
 
-        return _sessions.AcquireAsync(
-            key,
-            ct => ConnectAsync(key, password, ct),
-            cancellationToken
-        );
+        return _sessions.AcquireAsync(key, ct => ConnectAsync(key, password, ct), cancellationToken);
     }
 
     public ValueTask DisposeAsync()
@@ -181,9 +177,7 @@ internal sealed class OpcUaClient : IAsyncDisposable
 
     private static UserIdentity CreateIdentity(OpcUaSessionKey key, string password)
     {
-        return key.IsAnonymous
-            ? new UserIdentity()
-            : new UserIdentity(key.UserName, Encoding.UTF8.GetBytes(password));
+        return key.IsAnonymous ? new UserIdentity() : new UserIdentity(key.UserName, Encoding.UTF8.GetBytes(password));
     }
 
     private ValueTask CloseSessionAsync(OpcUaSession opcUaSession)
@@ -195,10 +189,7 @@ internal sealed class OpcUaClient : IAsyncDisposable
 
     private async ValueTask CloseSessionAsync(ManagedSession session)
     {
-        _logger.LogInformation(
-            "Closing OPC UA session to {EndpointUrl}.",
-            session.ConfiguredEndpoint?.EndpointUrl
-        );
+        _logger.LogInformation("Closing OPC UA session to {EndpointUrl}.", session.ConfiguredEndpoint?.EndpointUrl);
 
         try
         {

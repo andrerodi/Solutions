@@ -94,10 +94,7 @@ public sealed record Secret
         }
 
         // FluentValidation throws on a null root model, so null is reported here instead.
-        protected override bool PreValidate(
-            ValidationContext<string> context,
-            ValidationResult result
-        )
+        protected override bool PreValidate(ValidationContext<string> context, ValidationResult result)
         {
             if (context.InstanceToValidate is null)
             {

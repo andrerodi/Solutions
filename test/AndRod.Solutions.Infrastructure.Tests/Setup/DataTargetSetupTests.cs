@@ -116,11 +116,20 @@ public sealed class DataTargetSetupTests : IAsyncDisposable
             new CreateRabbitMqDataTargetCommand("Rabbit", "amqp://broker:5672/plant", null, "line1.{variableId}")
         );
         Assert.True(created.IsSuccess, string.Join("; ", created.Errors));
-        RabbitMqDataTargetDetails details = (await _host.QueryAsync(new GetRabbitMqDataTargetQuery(created.Value))).Value;
+        RabbitMqDataTargetDetails details = (
+            await _host.QueryAsync(new GetRabbitMqDataTargetQuery(created.Value))
+        ).Value;
         Assert.Equal("", details.Exchange);
 
         Result updated = await _host.SendAsync(
-            new UpdateRabbitMqDataTargetCommand(created.Value, details.Version, "Rabbit", "amqps://broker", "values", "{path}")
+            new UpdateRabbitMqDataTargetCommand(
+                created.Value,
+                details.Version,
+                "Rabbit",
+                "amqps://broker",
+                "values",
+                "{path}"
+            )
         );
 
         Assert.True(updated.IsSuccess, string.Join("; ", updated.Errors));

@@ -51,12 +51,23 @@ internal static class S7PlusSymbolTree
 
                 if (IsLeaf(node))
                 {
-                    nodes.Add(new DataSourceNode(node.SymbolPath, node.Name, DataSourceNodeKind.Variable, node.NativeTypeName, true, []));
+                    nodes.Add(
+                        new DataSourceNode(
+                            node.SymbolPath,
+                            node.Name,
+                            DataSourceNodeKind.Variable,
+                            node.NativeTypeName,
+                            true,
+                            []
+                        )
+                    );
                     continue;
                 }
 
                 List<DataSourceNode> children = node.HasChildren ? await LevelAsync(node) : [];
-                nodes.Add(new DataSourceNode(node.SymbolPath, node.Name, DataSourceNodeKind.Object, null, true, children));
+                nodes.Add(
+                    new DataSourceNode(node.SymbolPath, node.Name, DataSourceNodeKind.Object, null, true, children)
+                );
             }
 
             return nodes;

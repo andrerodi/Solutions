@@ -11,10 +11,7 @@ namespace AndRod.Solutions.Application.DataSources.RemoveDataSourceVariable;
 internal sealed class RemoveDataSourceVariableCommandHandler(IAppDbContext db)
     : ICommandHandler<RemoveDataSourceVariableCommand, Result>
 {
-    public async ValueTask<Result> Handle(
-        RemoveDataSourceVariableCommand command,
-        CancellationToken cancellationToken
-    )
+    public async ValueTask<Result> Handle(RemoveDataSourceVariableCommand command, CancellationToken cancellationToken)
     {
         DataSource? source = await db.DataSources.SingleOrDefaultAsync(s => s.Id == command.Id, cancellationToken);
         DataSourceVariable? variable = source?.VariableEndpoints.FirstOrDefault(v => v.Id == command.VariableId);

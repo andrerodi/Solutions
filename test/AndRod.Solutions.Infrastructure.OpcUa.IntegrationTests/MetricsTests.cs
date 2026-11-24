@@ -1,11 +1,11 @@
 using AndRod.Solutions.Application.DataPoints;
 using AndRod.Solutions.Application.DataSources;
+using AndRod.Solutions.Base.Telemetry;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Infrastructure.OpcUa.IntegrationTests.Client;
 using AndRod.Solutions.Infrastructure.OpcUa.IntegrationTests.Server;
 using Ardalis.Result;
 using Microsoft.Extensions.Diagnostics.Metrics.Testing;
-using AndRod.Solutions.Base.Telemetry;
 
 namespace AndRod.Solutions.Infrastructure.OpcUa.IntegrationTests;
 
@@ -47,7 +47,10 @@ public sealed class MetricsTests : IAsyncLifetime
         Assert.True(result.IsSuccess, string.Join("; ", result.Errors));
         CollectedMeasurement<double> connected = Assert.Single(connect.GetMeasurementSnapshot());
         Assert.False(connected.ContainsTags(MetricConventions.TAG_ERROR_TYPE));
-        Assert.Equal(_server.EndpointUrl.ToString().TrimEnd('/'), ((string)connected.Tags[OpcUaMetrics.TAG_ENDPOINT]!).TrimEnd('/'));
+        Assert.Equal(
+            _server.EndpointUrl.ToString().TrimEnd('/'),
+            ((string)connected.Tags[OpcUaMetrics.TAG_ENDPOINT]!).TrimEnd('/')
+        );
 
         CollectedMeasurement<double> readMeasurement = Assert.Single(read.GetMeasurementSnapshot());
         Assert.Equal(source.Id.Value.ToString(), readMeasurement.Tags[OpcUaMetrics.TAG_SOURCE_ID]);
@@ -55,14 +58,11 @@ public sealed class MetricsTests : IAsyncLifetime
 
         IReadOnlyList<CollectedMeasurement<long>> readPoints = received.GetMeasurementSnapshot();
         Assert.Equal(2, readPoints.Count);
-        Assert.All(
-            readPoints,
-            m =>
-            {
-                Assert.Equal(OpcUaMetrics.MODE_READ, m.Tags[OpcUaMetrics.TAG_MODE]);
-                Assert.Equal("good", m.Tags[OpcUaMetrics.TAG_QUALITY]);
-            }
-        );
+        Assert.All(readPoints, m =>
+        {
+            Assert.Equal(OpcUaMetrics.MODE_READ, m.Tags[OpcUaMetrics.TAG_MODE]);
+            Assert.Equal("good", m.Tags[OpcUaMetrics.TAG_QUALITY]);
+        });
 
         sessions.RecordObservableInstruments();
         Assert.Equal(1, sessions.LastMeasurement?.Value);

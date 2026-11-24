@@ -37,7 +37,10 @@ public sealed class RouteSetupTests : IAsyncDisposable
         );
 
     private static MqttDataTarget Target(string name) =>
-        MqttDataTarget.Create(name, MqttDataTargetConfiguration.Create(new Uri("mqtt://broker"), [MqttTopicLevel.Path]));
+        MqttDataTarget.Create(
+            name,
+            MqttDataTargetConfiguration.Create(new Uri("mqtt://broker"), [MqttTopicLevel.Path])
+        );
 
     private async Task<RouteDetails> DetailsAsync() => (await _host.QueryAsync(new GetRouteQuery(_route.Id))).Value;
 
@@ -64,7 +67,9 @@ public sealed class RouteSetupTests : IAsyncDisposable
 
         RouteTargetId kept = _route.Targets.Single().Id;
 
-        await _host.SendAsync(new UpdateRouteCommand(_route.Id, details.Version, "Line 1 to A", _line1.Id, [_a.Id, _b.Id]));
+        await _host.SendAsync(
+            new UpdateRouteCommand(_route.Id, details.Version, "Line 1 to A", _line1.Id, [_a.Id, _b.Id])
+        );
 
         await using AppDbContext db = _host.Db.CreateContext();
         Route stored = await db.Routes.SingleAsync(TestContext.Current.CancellationToken);
@@ -77,7 +82,9 @@ public sealed class RouteSetupTests : IAsyncDisposable
     {
         RouteDetails details = await DetailsAsync();
 
-        Result updated = await _host.SendAsync(new UpdateRouteCommand(_route.Id, details.Version, "Line 1 to A", _line1.Id, []));
+        Result updated = await _host.SendAsync(
+            new UpdateRouteCommand(_route.Id, details.Version, "Line 1 to A", _line1.Id, [])
+        );
 
         Assert.Equal(ResultStatus.Invalid, updated.Status);
     }
@@ -100,7 +107,9 @@ public sealed class RouteSetupTests : IAsyncDisposable
         long staleVersion = (await DetailsAsync()).Version;
         await _host.SendAsync(new UpdateRouteCommand(_route.Id, staleVersion, "Renamed", _line1.Id, [_a.Id]));
 
-        Result updated = await _host.SendAsync(new UpdateRouteCommand(_route.Id, staleVersion, "Again", _line1.Id, [_a.Id]));
+        Result updated = await _host.SendAsync(
+            new UpdateRouteCommand(_route.Id, staleVersion, "Again", _line1.Id, [_a.Id])
+        );
 
         Assert.Equal(ResultStatus.Conflict, updated.Status);
         Assert.Equal("Renamed", (await DetailsAsync()).Name);

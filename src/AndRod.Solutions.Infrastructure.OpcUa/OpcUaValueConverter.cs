@@ -112,10 +112,7 @@ internal static class OpcUaValueConverter
         return items;
     }
 
-    private static Dictionary<string, object?> ToPlainValue(
-        DataValue dataValue,
-        IServiceMessageContext messageContext
-    )
+    private static Dictionary<string, object?> ToPlainValue(DataValue dataValue, IServiceMessageContext messageContext)
     {
         return new Dictionary<string, object?>
         {
@@ -126,10 +123,7 @@ internal static class OpcUaValueConverter
         };
     }
 
-    private static object? ToPlainValue(
-        ExtensionObject extensionObject,
-        IServiceMessageContext messageContext
-    )
+    private static object? ToPlainValue(ExtensionObject extensionObject, IServiceMessageContext messageContext)
     {
         if (extensionObject.IsNull)
         {

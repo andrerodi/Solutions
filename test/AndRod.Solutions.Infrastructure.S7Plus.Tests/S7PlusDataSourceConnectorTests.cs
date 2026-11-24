@@ -40,16 +40,11 @@ public sealed class S7PlusDataSourceConnectorTests : IAsyncLifetime
     {
         _plc = new FakeS7PlusPlc(_time);
         S7PlusMetrics metrics = new(_services.GetRequiredService<IMeterFactory>());
-        _pool = new S7PlusPollerPool(
-            metrics,
-            _time,
-            NullLoggerFactory.Instance,
-            _ =>
-            {
-                Interlocked.Increment(ref _plcsCreated);
-                return _plc;
-            }
-        );
+        _pool = new S7PlusPollerPool(metrics, _time, NullLoggerFactory.Instance, _ =>
+        {
+            Interlocked.Increment(ref _plcsCreated);
+            return _plc;
+        });
         _factory = new S7PlusDataSourceConnectorFactory(_pool, _time, NullLoggerFactory.Instance);
     }
 
@@ -157,7 +152,10 @@ public sealed class S7PlusDataSourceConnectorTests : IAsyncLifetime
 
         HealthCheckResult health = await connector.CheckHealthAsync(Ct);
 
-        Assert.Equal((HealthStatus.Unhealthy, "Not connected to PLC 'plc.local'."), (health.Status, health.Description));
+        Assert.Equal(
+            (HealthStatus.Unhealthy, "Not connected to PLC 'plc.local'."),
+            (health.Status, health.Description)
+        );
     }
 
     [Fact]

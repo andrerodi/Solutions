@@ -138,9 +138,6 @@ public class S7PlusStructureValueTests
     [Fact]
     public void LeafPaths_DepthFirst()
     {
-        Assert.Equal(
-            ["DB.Steps[0].Temp", "DB.Steps[0].On", "DB.Steps[1].Temp", "DB.Steps[1].On"],
-            Steps().LeafPaths()
-        );
+        Assert.Equal(["DB.Steps[0].Temp", "DB.Steps[0].On", "DB.Steps[1].Temp", "DB.Steps[1].On"], Steps().LeafPaths());
     }
 }

@@ -30,13 +30,7 @@ public sealed partial class TopicTemplate
 
     /// <summary>All placeholder names a template may use.</summary>
     public static IReadOnlyList<string> KnownPlaceholders { get; } =
-        [
-            SourceIdPlaceholder,
-            SourceNamePlaceholder,
-            VariableIdPlaceholder,
-            VariableNamePlaceholder,
-            PathPlaceholder,
-        ];
+    [SourceIdPlaceholder, SourceNamePlaceholder, VariableIdPlaceholder, VariableNamePlaceholder, PathPlaceholder];
 
     private readonly Segment[] _segments;
 
@@ -109,11 +103,7 @@ public sealed partial class TopicTemplate
 
         foreach (Segment segment in _segments)
         {
-            builder.Append(
-                segment.IsPlaceholder
-                    ? resolve(segment.Text) ?? $"{{{segment.Text}}}"
-                    : segment.Text
-            );
+            builder.Append(segment.IsPlaceholder ? resolve(segment.Text) ?? $"{{{segment.Text}}}" : segment.Text);
         }
 
         return builder.ToString();

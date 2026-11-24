@@ -14,19 +14,13 @@ public static class TopicTemplateExtensions
     /// RabbitMQ routing key so a path cannot add words. Applied to placeholder values only, never to the
     /// template text. (MQTT topics use <see cref="Domain.DataTargets.Mqtt.MqttTopicLevel"/>s instead.)
     /// </param>
-    public static string Render(
-        this TopicTemplate template,
-        DataPoint dataPoint,
-        Func<string, string> escape
-    )
+    public static string Render(this TopicTemplate template, DataPoint dataPoint, Func<string, string> escape)
     {
         ArgumentNullException.ThrowIfNull(template);
         ArgumentNullException.ThrowIfNull(dataPoint);
         ArgumentNullException.ThrowIfNull(escape);
 
-        return template.Render(name =>
-            Resolve(name, dataPoint) is { } value ? escape(value) : null
-        );
+        return template.Render(name => Resolve(name, dataPoint) is { } value ? escape(value) : null);
     }
 
     private static string? Resolve(string placeholder, DataPoint dataPoint) =>

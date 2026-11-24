@@ -6,8 +6,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace AndRod.Solutions.Infrastructure.Persistence.Configurations.DataSources;
 
-internal sealed class DataSourceConfigurationEntityConfiguration
-    : IEntityTypeConfiguration<DataSourceConfiguration>
+internal sealed class DataSourceConfigurationEntityConfiguration : IEntityTypeConfiguration<DataSourceConfiguration>
 {
     public void Configure(EntityTypeBuilder<DataSourceConfiguration> builder)
     {

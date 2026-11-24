@@ -23,10 +23,7 @@ public sealed class S7PlusDataSourceVariable : DataSourceVariable
     {
         ArgumentNullException.ThrowIfNull(path);
 
-        return new S7PlusDataSourceVariable(
-            path,
-            string.IsNullOrWhiteSpace(name) ? NameOf(path) : name.Trim()
-        );
+        return new S7PlusDataSourceVariable(path, string.IsNullOrWhiteSpace(name) ? NameOf(path) : name.Trim());
     }
 
     /// <summary>

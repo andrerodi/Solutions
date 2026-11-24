@@ -34,25 +34,19 @@ public class RabbitMqDataTargetConfigurationTests
     [Fact]
     public void Create_NullBrokerUrl_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() =>
-            RabbitMqDataTargetConfiguration.Create(null!, "telemetry", "key")
-        );
+        Assert.Throws<ArgumentNullException>(() => RabbitMqDataTargetConfiguration.Create(null!, "telemetry", "key"));
     }
 
     [Fact]
     public void Create_NullExchange_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() =>
-            RabbitMqDataTargetConfiguration.Create(Url, null!, "key")
-        );
+        Assert.Throws<ArgumentNullException>(() => RabbitMqDataTargetConfiguration.Create(Url, null!, "key"));
     }
 
     [Fact]
     public void Create_NullRoutingKey_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() =>
-            RabbitMqDataTargetConfiguration.Create(Url, "telemetry", null!)
-        );
+        Assert.Throws<ArgumentNullException>(() => RabbitMqDataTargetConfiguration.Create(Url, "telemetry", null!));
     }
 }
 
@@ -81,9 +75,7 @@ public class RabbitMqDataTargetTests
     [Fact]
     public void Create_NullName_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() =>
-            RabbitMqDataTarget.Create(null!, Builders.RabbitMqConfiguration())
-        );
+        Assert.Throws<ArgumentNullException>(() => RabbitMqDataTarget.Create(null!, Builders.RabbitMqConfiguration()));
     }
 
     [Fact]

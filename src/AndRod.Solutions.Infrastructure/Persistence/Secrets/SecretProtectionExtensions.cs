@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.DataProtection;
-using Secret = AndRod.Solutions.Base.Domain.ValueObjects.Secret;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Secret = AndRod.Solutions.Base.Domain.ValueObjects.Secret;
 
 namespace AndRod.Solutions.Infrastructure.Persistence.Secrets;
 
@@ -12,10 +12,7 @@ internal static class SecretProtectionExtensions
     /// Encrypts every <see cref="Secret"/> property in the model, so a new secret can never be stored
     /// in plain text by forgetting to configure it.
     /// </summary>
-    internal static ModelBuilder ApplySecretProtection(
-        this ModelBuilder modelBuilder,
-        IDataProtector protector
-    )
+    internal static ModelBuilder ApplySecretProtection(this ModelBuilder modelBuilder, IDataProtector protector)
     {
         SecretValueConverter converter = new(protector);
 

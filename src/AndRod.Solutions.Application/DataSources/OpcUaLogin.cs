@@ -41,9 +41,7 @@ internal static class OpcUaLogin
         {
             Result<Secret> password = Secret.Create(newPassword);
 
-            return password.IsSuccess
-                ? (userName.Trim(), password.Value)
-                : Result.Invalid(password.ValidationErrors);
+            return password.IsSuccess ? (userName.Trim(), password.Value) : Result.Invalid(password.ValidationErrors);
         }
 
         return existingPassword is { IsEmpty: false }

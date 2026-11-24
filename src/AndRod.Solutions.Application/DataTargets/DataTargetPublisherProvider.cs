@@ -26,9 +26,7 @@ public sealed class DataTargetPublisherProvider(IEnumerable<IDataTargetPublisher
         IDataTargetPublisherFactory? factory = _factories.FirstOrDefault(f => f.CanCreate(target));
 
         return factory is null
-            ? Result.Error(
-                $"No publisher is registered for data targets of type '{target.GetType().Name}'."
-            )
+            ? Result.Error($"No publisher is registered for data targets of type '{target.GetType().Name}'.")
             : Result.Success(factory.Create(target));
     }
 }

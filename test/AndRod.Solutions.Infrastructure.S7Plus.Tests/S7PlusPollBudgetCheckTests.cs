@@ -82,10 +82,8 @@ public sealed class S7PlusPollBudgetCheckTests : IAsyncLifetime
 
         string[][] measured = [.. _plc.Reads.Skip(readsBefore)];
         Assert.Equal(3, measured.Length);
-        Assert.All(
-            measured,
-            paths =>
-                Assert.Equal(["DB.Other", "DB.Own.x", "DB.Own.y", "DB.Shared"], paths.Order(StringComparer.Ordinal))
+        Assert.All(measured, paths =>
+            Assert.Equal(["DB.Other", "DB.Own.x", "DB.Own.y", "DB.Shared"], paths.Order(StringComparer.Ordinal))
         );
         Assert.Equal(ResultStatus.Invalid, checkedResult.Status);
         Assert.Equal(

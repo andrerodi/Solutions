@@ -48,14 +48,11 @@ public sealed class DataProtectionKeyStorageTests : IDisposable
     private static void AssertKeyXmlIsEncrypted(IReadOnlyCollection<string> keyXml)
     {
         Assert.NotEmpty(keyXml);
-        Assert.All(
-            keyXml,
-            xml =>
-            {
-                Assert.Contains("encryptedSecret", xml);
-                Assert.DoesNotContain("<masterKey", xml);
-            }
-        );
+        Assert.All(keyXml, xml =>
+        {
+            Assert.Contains("encryptedSecret", xml);
+            Assert.DoesNotContain("<masterKey", xml);
+        });
     }
 
     [Fact]
@@ -69,9 +66,7 @@ public sealed class DataProtectionKeyStorageTests : IDisposable
     {
         AssertSurvivesRestart(FileSystemWithCertificate(_env.CreateCertificate("current")));
 
-        AssertKeyXmlIsEncrypted(
-            [.. Directory.GetFiles(_env.KeyDirectory, "*.xml").Select(File.ReadAllText)]
-        );
+        AssertKeyXmlIsEncrypted([.. Directory.GetFiles(_env.KeyDirectory, "*.xml").Select(File.ReadAllText)]);
     }
 
     [Fact]
@@ -110,9 +105,7 @@ public sealed class DataProtectionKeyStorageTests : IDisposable
 
         string payload;
         using (
-            ServiceProvider before = KeyStorageTestEnvironment.BuildInstance(
-                FileSystemWithCertificate(oldCertificate)
-            )
+            ServiceProvider before = KeyStorageTestEnvironment.BuildInstance(FileSystemWithCertificate(oldCertificate))
         )
         {
             payload = KeyStorageTestEnvironment.Protector(before).Protect(SECRET);

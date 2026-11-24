@@ -32,13 +32,7 @@ internal static class ChunkedRead
 
         foreach (ReadValueId[] chunk in nodesToRead.Chunk(Math.Max(chunkSize, 1)))
         {
-            ReadResponse response = await session.ReadAsync(
-                null,
-                0,
-                timestampsToReturn,
-                chunk,
-                cancellationToken
-            );
+            ReadResponse response = await session.ReadAsync(null, 0, timestampsToReturn, chunk, cancellationToken);
 
             if (response.Results.Count != chunk.Length)
             {

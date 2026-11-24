@@ -7,7 +7,8 @@ internal sealed record PollBudgetParticipant(
     string SourceName,
     TimeSpan PollInterval,
     TimeSpan MaxPollInterval,
-    bool IsChangedSource);
+    bool IsChangedSource
+);
 
 /// <summary>Rejects configurations whose slowest expected pass would exceed a source's max poll interval.</summary>
 internal static class PollBudget
@@ -15,16 +16,17 @@ internal static class PollBudget
     private const double WorstPassFactor = 1.5;
     private const long RoundToMs = 50;
 
-    public static Result Evaluate(
-        TimeSpan medianRead,
-        int tagCount,
-        IReadOnlyList<PollBudgetParticipant> participants)
+    public static Result Evaluate(TimeSpan medianRead, int tagCount, IReadOnlyList<PollBudgetParticipant> participants)
     {
         var worstPass = medianRead * WorstPassFactor;
         var median = Whole(medianRead);
         var tags = tagCount.ToString("N0", CultureInfo.InvariantCulture);
 
-        foreach (var p in participants.OrderByDescending(x => x.IsChangedSource).ThenBy(x => x.SourceName, StringComparer.Ordinal))
+        foreach (
+            var p in participants
+                .OrderByDescending(x => x.IsChangedSource)
+                .ThenBy(x => x.SourceName, StringComparer.Ordinal)
+        )
         {
             if (p.PollInterval + worstPass <= p.MaxPollInterval)
                 continue;

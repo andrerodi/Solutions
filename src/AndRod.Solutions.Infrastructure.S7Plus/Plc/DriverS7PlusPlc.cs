@@ -35,7 +35,11 @@ internal sealed class DriverS7PlusPlc : IS7PlusPlc
     private readonly S7CommPlusClient _client;
     private readonly S7CommPlusSymbolBrowser _browser;
     private readonly ILogger _logger;
-    private readonly Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyDictionary<string, LeafValue>>> _readChunk;
+    private readonly Func<
+        IReadOnlyList<string>,
+        CancellationToken,
+        Task<IReadOnlyDictionary<string, LeafValue>>
+    > _readChunk;
 
     /// <summary>Resolved tags by symbol path, reused every read until <see cref="InvalidateSymbolsAsync"/>.</summary>
     private readonly Dictionary<string, PlcTag> _tags = new(StringComparer.Ordinal);
@@ -63,7 +67,10 @@ internal sealed class DriverS7PlusPlc : IS7PlusPlc
 
         if (options.WriteEnabled)
         {
-            throw new ArgumentException("The S7comm-Plus connector is read-only; WriteEnabled must be false.", nameof(options));
+            throw new ArgumentException(
+                "The S7comm-Plus connector is read-only; WriteEnabled must be false.",
+                nameof(options)
+            );
         }
 
         _client = new S7CommPlusClient(options);
@@ -93,13 +100,18 @@ internal sealed class DriverS7PlusPlc : IS7PlusPlc
     /// <see cref="TagResolveTimeout"/> rather than the request timeout; the driver keeps the catalog until it is
     /// invalidated. A non-transient failure is thrown as <see cref="S7PlusConnectionLostException"/>.
     /// </remarks>
-    public async Task<IReadOnlySet<string>> ResolveTagsAsync(IReadOnlyCollection<string> leafPaths, CancellationToken ct)
+    public async Task<IReadOnlySet<string>> ResolveTagsAsync(
+        IReadOnlyCollection<string> leafPaths,
+        CancellationToken ct
+    )
     {
         ArgumentNullException.ThrowIfNull(leafPaths);
 
         string[] unresolved =
         [
-            .. leafPaths.Where(path => !_tags.ContainsKey(path) && !_unknown.Contains(path)).Distinct(StringComparer.Ordinal),
+            .. leafPaths
+                .Where(path => !_tags.ContainsKey(path) && !_unknown.Contains(path))
+                .Distinct(StringComparer.Ordinal),
         ];
 
         if (unresolved.Length > 0)
@@ -228,7 +240,8 @@ internal sealed class DriverS7PlusPlc : IS7PlusPlc
         {
             throw new OperationCanceledException(ct);
         }
-        catch (Exception exception) when (exception is S7CommPlusTimeoutException or TimeoutException or OperationCanceledException)
+        catch (Exception exception)
+            when (exception is S7CommPlusTimeoutException or TimeoutException or OperationCanceledException)
         {
             // Not the caller's token: the request timeout. A late read, not a lost connection.
             _logger.LogWarning(
@@ -247,11 +260,7 @@ internal sealed class DriverS7PlusPlc : IS7PlusPlc
         }
         catch (S7CommPlusException exception)
         {
-            _logger.LogWarning(
-                exception,
-                "Reading {Count} S7 tags failed; they are Bad for this read.",
-                chunk.Length
-            );
+            _logger.LogWarning(exception, "Reading {Count} S7 tags failed; they are Bad for this read.", chunk.Length);
             failure = "error: " + exception.Message;
         }
 
@@ -294,7 +303,8 @@ internal sealed class DriverS7PlusPlc : IS7PlusPlc
         // The items come back in request order, one per tag.
         for (int i = 0; i < known.Count; i++)
         {
-            values[known[i]] = i >= result.Items.Count ? LeafValue.Bad("not read")
+            values[known[i]] =
+                i >= result.Items.Count ? LeafValue.Bad("not read")
                 : result.Items[i].IsSuccess ? LeafValue.Ok(result.Items[i].Tag.GetValue())
                 : LeafValue.Bad($"0x{result.Items[i].ItemError:X}");
         }
@@ -375,7 +385,10 @@ internal sealed class DriverS7PlusPlc : IS7PlusPlc
     }
 
     /// <summary>The children of a node (the data blocks for null), browsed once until invalidated.</summary>
-    private async Task<IReadOnlyList<S7CommPlusBrowseNode>> ChildrenAsync(S7CommPlusBrowseNode? node, CancellationToken ct)
+    private async Task<IReadOnlyList<S7CommPlusBrowseNode>> ChildrenAsync(
+        S7CommPlusBrowseNode? node,
+        CancellationToken ct
+    )
     {
         string key = node?.SymbolPath ?? string.Empty;
 

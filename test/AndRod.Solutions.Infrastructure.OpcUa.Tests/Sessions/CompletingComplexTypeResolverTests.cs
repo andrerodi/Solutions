@@ -15,9 +15,7 @@ public class CompletingComplexTypeResolverTests
     public CompletingComplexTypeResolverTests()
     {
         _inner.NamespaceUris.Returns(new NamespaceTable(["http://opcfoundation.org/UA/", "urn:server", "urn:types"]));
-        _inner
-            .FindSuperTypeAsync(PositionType, Arg.Any<CancellationToken>())
-            .Returns(DataTypeIds.Structure);
+        _inner.FindSuperTypeAsync(PositionType, Arg.Any<CancellationToken>()).Returns(DataTypeIds.Structure);
         _inner
             .BrowseForEncodingsAsync(
                 Arg.Is<ExpandedNodeId>(id => id == PositionType),
@@ -40,8 +38,18 @@ public class CompletingComplexTypeResolverTests
             StructureType = StructureType.Structure,
             Fields =
             [
-                new StructureField { Name = "X", DataType = DataTypeIds.Double, ValueRank = ValueRanks.Scalar },
-                new StructureField { Name = "Y", DataType = DataTypeIds.Double, ValueRank = ValueRanks.Scalar },
+                new StructureField
+                {
+                    Name = "X",
+                    DataType = DataTypeIds.Double,
+                    ValueRank = ValueRanks.Scalar,
+                },
+                new StructureField
+                {
+                    Name = "Y",
+                    DataType = DataTypeIds.Double,
+                    ValueRank = ValueRanks.Scalar,
+                },
             ],
         };
     }
@@ -141,7 +149,8 @@ public class CompletingComplexTypeResolverTests
         ArrayOf<INode> nodes = await _resolver.LoadDataTypesAsync(DataTypeIds.Enumeration, ct: Ct);
 
         Assert.True(
-            Assert.IsType<DataTypeNode>(Assert.Single(nodes.ToArray()!))
+            Assert
+                .IsType<DataTypeNode>(Assert.Single(nodes.ToArray()!))
                 .DataTypeDefinition.TryGetValue(out EnumDefinition? loaded)
         );
         Assert.Same(enumDefinition, loaded);

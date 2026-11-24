@@ -292,9 +292,7 @@ public sealed class SharedSessionPool<TKey, TSession> : IAsyncDisposable
         /// <summary>Releases the session. Calling it more than once has no further effect.</summary>
         public ValueTask DisposeAsync()
         {
-            return Interlocked.Exchange(ref _released, 1) == 0
-                ? _pool.ReleaseAsync(_entry)
-                : ValueTask.CompletedTask;
+            return Interlocked.Exchange(ref _released, 1) == 0 ? _pool.ReleaseAsync(_entry) : ValueTask.CompletedTask;
         }
     }
 }

@@ -40,11 +40,7 @@ public sealed class DataSourcePersistenceTests : IDisposable
     }
 
     private async Task<OpcUaDataSource> LoadAsync(AppDbContext db, DataSourceId id) =>
-        (OpcUaDataSource)
-            await db.DataSources.SingleAsync(
-                x => x.Id == id,
-                TestContext.Current.CancellationToken
-            );
+        (OpcUaDataSource)await db.DataSources.SingleAsync(x => x.Id == id, TestContext.Current.CancellationToken);
 
     [Fact]
     public async Task S7PlusDataSource_RoundTrips()
@@ -70,10 +66,7 @@ public sealed class DataSourcePersistenceTests : IDisposable
 
         await using AppDbContext db = _db.CreateContext();
         S7PlusDataSource loaded = Assert.IsType<S7PlusDataSource>(
-            await db.DataSources.SingleAsync(
-                x => x.Id == original.Id,
-                TestContext.Current.CancellationToken
-            )
+            await db.DataSources.SingleAsync(x => x.Id == original.Id, TestContext.Current.CancellationToken)
         );
 
         Assert.NotSame(original, loaded);
@@ -148,10 +141,7 @@ public sealed class DataSourcePersistenceTests : IDisposable
 
         await using AppDbContext verify = _db.CreateContext();
         OpcUaDataSource reloaded = await LoadAsync(verify, original.Id);
-        Assert.Equal(
-            [PATH_1, PATH_2],
-            reloaded.VariableEndpoints.Select(x => x.Path).Order().Reverse()
-        );
+        Assert.Equal([PATH_1, PATH_2], reloaded.VariableEndpoints.Select(x => x.Path).Order().Reverse());
     }
 
     [Fact]
@@ -159,19 +149,10 @@ public sealed class DataSourcePersistenceTests : IDisposable
     {
         await using AppDbContext db = _db.CreateContext();
 
-        Assert.All(
-            db.Model.GetEntityTypes()
-                .Where(t => t.BaseType is null)
-                .Select(t => t.FindPrimaryKey()!),
-            key =>
-                Assert.All(
-                    key.Properties,
-                    p =>
-                        Assert.Equal(
-                            Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.Never,
-                            p.ValueGenerated
-                        )
-                )
+        Assert.All(db.Model.GetEntityTypes().Where(t => t.BaseType is null).Select(t => t.FindPrimaryKey()!), key =>
+            Assert.All(key.Properties, p =>
+                Assert.Equal(Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.Never, p.ValueGenerated)
+            )
         );
     }
 
@@ -180,10 +161,7 @@ public sealed class DataSourcePersistenceTests : IDisposable
     {
         await using AppDbContext db = _db.CreateContext();
 
-        var key = db
-            .Model.FindEntityType(typeof(DataSource))!
-            .FindPrimaryKey()!
-            .Properties.Single();
+        var key = db.Model.FindEntityType(typeof(DataSource))!.FindPrimaryKey()!.Properties.Single();
         Assert.Equal(typeof(Guid), key.GetTypeMapping().Converter!.ProviderClrType);
     }
 
@@ -198,9 +176,7 @@ public sealed class DataSourcePersistenceTests : IDisposable
         db.Add(duplicate);
         db.Entry(duplicate).Property("DataSourceId").CurrentValue = original.Id;
 
-        await Assert.ThrowsAsync<DbUpdateException>(
-            () => db.SaveChangesAsync(TestContext.Current.CancellationToken)
-        );
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -215,15 +191,7 @@ public sealed class DataSourcePersistenceTests : IDisposable
         }
 
         await using AppDbContext verify = _db.CreateContext();
-        Assert.Equal(
-            0,
-            await verify.Set<DataSourceVariable>().CountAsync(TestContext.Current.CancellationToken)
-        );
-        Assert.Equal(
-            0,
-            await verify
-                .Set<DataSourceConfiguration>()
-                .CountAsync(TestContext.Current.CancellationToken)
-        );
+        Assert.Equal(0, await verify.Set<DataSourceVariable>().CountAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(0, await verify.Set<DataSourceConfiguration>().CountAsync(TestContext.Current.CancellationToken));
     }
 }

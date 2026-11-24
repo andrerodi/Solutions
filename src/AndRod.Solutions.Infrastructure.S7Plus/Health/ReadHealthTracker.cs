@@ -28,28 +28,48 @@ internal sealed class ReadHealthTracker(TimeSpan poll, TimeSpan max)
 
     public HealthStatus Status
     {
-        get { lock (_gate) return _status; }
+        get
+        {
+            lock (_gate)
+                return _status;
+        }
     }
 
     public IReadOnlyList<TimeSpan> LastRefreshPeriods
     {
-        get { lock (_gate) return _periods.ToArray(); }
+        get
+        {
+            lock (_gate)
+                return _periods.ToArray();
+        }
     }
 
     /// <summary>How each of the kept reads was classified, oldest first; a failed read is Late.</summary>
     public IReadOnlyList<ReadClass> LastReadClasses
     {
-        get { lock (_gate) return _classes.ToArray(); }
+        get
+        {
+            lock (_gate)
+                return _classes.ToArray();
+        }
     }
 
     public TimeSpan? LastPassDuration
     {
-        get { lock (_gate) return _lastPassDuration; }
+        get
+        {
+            lock (_gate)
+                return _lastPassDuration;
+        }
     }
 
     public int? LastTagCount
     {
-        get { lock (_gate) return _lastTagCount; }
+        get
+        {
+            lock (_gate)
+                return _lastTagCount;
+        }
     }
 
     /// <summary>OnTime up to two thirds of the way from poll to max, Near up to max, Late beyond.</summary>
@@ -93,7 +113,10 @@ internal sealed class ReadHealthTracker(TimeSpan poll, TimeSpan max)
             if (_onTimeStreak >= OnTimeStreakForHealthy)
                 _dirty = false;
 
-            _status = _unhealthy ? HealthStatus.Unhealthy : _dirty ? HealthStatus.Degraded : HealthStatus.Healthy;
+            _status =
+                _unhealthy ? HealthStatus.Unhealthy
+                : _dirty ? HealthStatus.Degraded
+                : HealthStatus.Healthy;
         }
     }
 }

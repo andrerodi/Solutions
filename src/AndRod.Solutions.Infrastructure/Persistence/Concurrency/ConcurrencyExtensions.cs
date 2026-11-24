@@ -13,17 +13,12 @@ internal static class ConcurrencyExtensions
         [
             .. modelBuilder
                 .Model.GetEntityTypes()
-                .Where(t =>
-                    t.BaseType is null && typeof(IAggregateRoot).IsAssignableFrom(t.ClrType)
-                ),
+                .Where(t => t.BaseType is null && typeof(IAggregateRoot).IsAssignableFrom(t.ClrType)),
         ];
 
         foreach (IMutableEntityType root in roots)
         {
-            modelBuilder
-                .Entity(root.ClrType)
-                .Property(nameof(IAggregateRoot.Version))
-                .IsConcurrencyToken();
+            modelBuilder.Entity(root.ClrType).Property(nameof(IAggregateRoot.Version)).IsConcurrencyToken();
         }
 
         return modelBuilder;

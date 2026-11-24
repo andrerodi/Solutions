@@ -212,7 +212,10 @@ public sealed class ConnectAndReadTests : IAsyncLifetime
         // The index the server assigned to the test namespace; servers number their namespaces freely.
         ushort index = _server.NodeManager.TestNamespaceIndex;
         await using IDataSourceConnector connector = _client.CreateConnector(
-            TestClient.CreateSource(_server, [$"ns={index};s={TestNodeManager.FOLDER_NAME}.{TestOpcUaServerOptions.State.Name}"])
+            TestClient.CreateSource(
+                _server,
+                [$"ns={index};s={TestNodeManager.FOLDER_NAME}.{TestOpcUaServerOptions.State.Name}"]
+            )
         );
         await connector.ConnectAsync(Ct);
 

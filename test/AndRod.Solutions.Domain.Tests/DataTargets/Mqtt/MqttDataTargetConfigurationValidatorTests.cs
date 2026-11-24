@@ -12,9 +12,7 @@ public class MqttDataTargetConfigurationTopicTests
     );
 
     private ValidationResult Validate(params MqttTopicLevel[] levels) =>
-        _validator.Validate(
-            MqttDataTargetConfiguration.Create(new Uri("mqtt://broker.local"), levels)
-        );
+        _validator.Validate(MqttDataTargetConfiguration.Create(new Uri("mqtt://broker.local"), levels));
 
     public static TheoryData<MqttTopicLevel[]> ValidTopics =>
         new()
@@ -68,18 +66,13 @@ public class MqttDataTargetConfigurationTopicTests
     {
         ValidationFailure error = Assert.Single(Validate(MqttTopicLevel.Literal("$SYS")).Errors);
 
-        Assert.Equal(
-            "Topic must not start with '$'; such topics are reserved for the broker.",
-            error.ErrorMessage
-        );
+        Assert.Equal("Topic must not start with '$'; such topics are reserved for the broker.", error.ErrorMessage);
     }
 
     [Fact]
     public void UnknownKind_ReportsError()
     {
-        ValidationFailure error = Assert.Single(
-            Validate(MqttTopicLevel.Create((MqttTopicLevelKind)42)).Errors
-        );
+        ValidationFailure error = Assert.Single(Validate(MqttTopicLevel.Create((MqttTopicLevelKind)42)).Errors);
 
         Assert.Equal("Topic level kind '42' is unknown.", error.ErrorMessage);
     }

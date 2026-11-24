@@ -10,8 +10,7 @@ public sealed class MqttDataTarget : DataTarget
     private MqttDataTarget(string name, MqttDataTargetConfiguration configuration)
         : base(name, configuration) { }
 
-    public new MqttDataTargetConfiguration Configuration =>
-        (MqttDataTargetConfiguration)base.Configuration;
+    public new MqttDataTargetConfiguration Configuration => (MqttDataTargetConfiguration)base.Configuration;
 
     /// <summary>
     /// Changes the broker, topics and minimum quality of this data target. The configuration keeps its identity;

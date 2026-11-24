@@ -166,7 +166,10 @@ public sealed class SubscribeTests : IAsyncLifetime
         await connector.DisconnectAsync(Ct);
 
         Assert.False(await stream.MoveNextAsync().AsTask().WaitAsync(TestWait.Timeout, Ct));
-        await TestWait.UntilAsync(() => _server.NodeManager.DataSourceSubscriptionCount == 0, "the server deleted the subscription");
+        await TestWait.UntilAsync(
+            () => _server.NodeManager.DataSourceSubscriptionCount == 0,
+            "the server deleted the subscription"
+        );
         await connector.DisposeAsync();
     }
 
@@ -183,7 +186,10 @@ public sealed class SubscribeTests : IAsyncLifetime
             break;
         }
 
-        await TestWait.UntilAsync(() => _server.NodeManager.DataSourceSubscriptionCount == 0, "the server deleted the subscription");
+        await TestWait.UntilAsync(
+            () => _server.NodeManager.DataSourceSubscriptionCount == 0,
+            "the server deleted the subscription"
+        );
         // The connector stays connected and can subscribe again.
         Assert.True(connector.IsConnected);
         await using IAsyncEnumerator<DataPoint> again = connector.SubscribeAsync(Ct).GetAsyncEnumerator(Ct);

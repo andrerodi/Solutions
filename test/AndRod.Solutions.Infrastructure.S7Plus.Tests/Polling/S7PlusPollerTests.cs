@@ -111,7 +111,10 @@ public sealed class S7PlusPollerTests : IAsyncLifetime
         _plc.TagResolveFailure = failure;
         S7PlusDataSource source = Source("Press", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "DB.A");
 
-        Assert.Same(failure, await Assert.ThrowsAsync<S7CommPlusConnectionException>(() => _poller.SubscribeAsync(source, Ct)));
+        Assert.Same(
+            failure,
+            await Assert.ThrowsAsync<S7CommPlusConnectionException>(() => _poller.SubscribeAsync(source, Ct))
+        );
 
         Assert.False(_poller.IsBroken);
         Assert.Null(_poller.TimingOf(source.Id));
@@ -523,8 +526,8 @@ public sealed class S7PlusPollerTests : IAsyncLifetime
         await _poller.StartAsync(Ct);
         S7CommPlusLegitimationException failure = new("Legitimate", "x", 1, false, "access denied");
 
-        S7PlusConnectionLostException lost = await Assert.ThrowsAsync<S7PlusConnectionLostException>(
-            () => _poller.WithPlcAsync<int>((_, _) => throw failure, Ct)
+        S7PlusConnectionLostException lost = await Assert.ThrowsAsync<S7PlusConnectionLostException>(() =>
+            _poller.WithPlcAsync<int>((_, _) => throw failure, Ct)
         );
 
         Assert.Same(failure, lost.InnerException);
@@ -649,12 +652,14 @@ public sealed class S7PlusPollerTests : IAsyncLifetime
         FakeS7PlusPlc plc = new(_time);
         plc.AddLeaf("DB.A", 1);
         SemaphoreSlim passes = new(0);
-        await using (S7PlusPoller poller = new(
-            plc,
-            time,
-            new S7PlusMetrics(_services.GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>()),
-            NullLogger.Instance
-        ))
+        await using (
+            S7PlusPoller poller = new(
+                plc,
+                time,
+                new S7PlusMetrics(_services.GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>()),
+                NullLogger.Instance
+            )
+        )
         {
             poller.PassCompleted += () => passes.Release();
             await poller.StartAsync(Ct);
@@ -692,7 +697,10 @@ public sealed class S7PlusPollerTests : IAsyncLifetime
         await using PollSubscription ySubscription = await _poller.SubscribeAsync(y, Ct);
 
         PollBudgetParticipant participant = Assert.Single(_poller.Participants(x.Id));
-        Assert.Equal(new PollBudgetParticipant("Y", TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(3), false), participant);
+        Assert.Equal(
+            new PollBudgetParticipant("Y", TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(3), false),
+            participant
+        );
         Assert.Equal(["DB.B", "DB.S.x", "DB.S.y"], _poller.LeafPathsExcept(x.Id).Order(StringComparer.Ordinal));
         Assert.Equal(["DB.A"], _poller.LeafPathsExcept(y.Id));
     }

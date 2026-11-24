@@ -234,10 +234,7 @@ public sealed class S7PlusDataSourceSetupTests : IAsyncDisposable
         Assert.Empty((await DetailsAsync(id)).Variables);
         await _host
             .BudgetCheck.Received(1)
-            .CheckAsync(
-                Arg.Is<S7PlusDataSource>(s => s.VariableEndpoints.Count == 2),
-                Arg.Any<CancellationToken>()
-            );
+            .CheckAsync(Arg.Is<S7PlusDataSource>(s => s.VariableEndpoints.Count == 2), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -247,10 +244,7 @@ public sealed class S7PlusDataSourceSetupTests : IAsyncDisposable
         BudgetAnswers(Result.Success(new PollBudgetCheck(WasChecked: false, UNREACHABLE)));
 
         Result<AddS7PlusVariablesOutcome> added = await _host.SendAsync(
-            new AddS7PlusDataSourceVariablesCommand(
-                id,
-                [new("dbD_Recipe.Recipe.Steps[0]", "First step"), new("DB.B")]
-            )
+            new AddS7PlusDataSourceVariablesCommand(id, [new("dbD_Recipe.Recipe.Steps[0]", "First step"), new("DB.B")])
         );
 
         Assert.True(added.IsSuccess, string.Join("; ", added.Errors));

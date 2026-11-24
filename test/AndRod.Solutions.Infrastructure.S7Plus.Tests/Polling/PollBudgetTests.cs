@@ -22,7 +22,8 @@ public class PollBudgetTests
         Assert.True(r.IsInvalid());
         Assert.Equal(
             "Reading 1,000 tags takes about 100 ms; with a poll interval of 1000 ms the max poll interval must be at least 1150 ms.",
-            r.ValidationErrors.Single().ErrorMessage);
+            r.ValidationErrors.Single().ErrorMessage
+        );
     }
 
     [Fact]
@@ -31,7 +32,8 @@ public class PollBudgetTests
         var r = PollBudget.Evaluate(TimeSpan.FromMilliseconds(560), 4000, [P("Press-01", 500, 1000)]);
         Assert.Equal(
             "Would break 'Press-01' (poll 500 ms, max 1000 ms): reading 4,000 tags takes about 560 ms.",
-            r.ValidationErrors.Single().ErrorMessage);
+            r.ValidationErrors.Single().ErrorMessage
+        );
     }
 
     [Fact]

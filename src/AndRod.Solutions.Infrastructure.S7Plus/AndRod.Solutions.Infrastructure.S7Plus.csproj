@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -20,5 +19,4 @@
     <InternalsVisibleTo Include="AndRod.Solutions.Infrastructure.S7Plus.Tests" />
     <InternalsVisibleTo Include="AndRod.Solutions.Infrastructure.S7Plus.IntegrationTests" />
   </ItemGroup>
-
 </Project>

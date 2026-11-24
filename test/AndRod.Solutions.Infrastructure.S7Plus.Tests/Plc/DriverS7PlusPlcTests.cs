@@ -13,12 +13,7 @@ public class DriverS7PlusPlcTests
 
     private static DriverS7PlusPlc CreatePlc(
         Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyDictionary<string, LeafValue>>> readChunk
-    ) =>
-        new(
-            new S7CommPlusClientOptions { Address = "192.0.2.1" },
-            NullLogger.Instance,
-            readChunk
-        );
+    ) => new(new S7CommPlusClientOptions { Address = "192.0.2.1" }, NullLogger.Instance, readChunk);
 
     private static Task<IReadOnlyDictionary<string, LeafValue>> AllOk(IReadOnlyList<string> chunk) =>
         Task.FromResult<IReadOnlyDictionary<string, LeafValue>>(
@@ -79,7 +74,14 @@ public class DriverS7PlusPlcTests
             {
                 cts.Cancel();
                 // The driver wraps a cancelled wait into a transient S7CommPlusException.
-                throw new S7CommPlusConnectionException("ReadTags", "x", 1, true, "failed", new OperationCanceledException());
+                throw new S7CommPlusConnectionException(
+                    "ReadTags",
+                    "x",
+                    1,
+                    true,
+                    "failed",
+                    new OperationCanceledException()
+                );
             }
         );
 
@@ -92,8 +94,8 @@ public class DriverS7PlusPlcTests
         S7CommPlusLegitimationException failure = new("Legitimate", "x", 1, false, "access denied");
         await using DriverS7PlusPlc plc = CreatePlc((_, _) => throw failure);
 
-        S7PlusConnectionLostException exception = await Assert.ThrowsAsync<S7PlusConnectionLostException>(
-            () => plc.ReadAsync(Paths(3), Ct)
+        S7PlusConnectionLostException exception = await Assert.ThrowsAsync<S7PlusConnectionLostException>(() =>
+            plc.ReadAsync(Paths(3), Ct)
         );
 
         Assert.Same(failure, exception.InnerException);
@@ -144,8 +146,8 @@ public class DriverS7PlusPlcTests
     [Fact]
     public void Constructor_WriteEnabled_Throws()
     {
-        Assert.Throws<ArgumentException>(
-            () => new DriverS7PlusPlc(
+        Assert.Throws<ArgumentException>(() =>
+            new DriverS7PlusPlc(
                 new S7CommPlusClientOptions { Address = "192.0.2.1", WriteEnabled = true },
                 NullLogger.Instance
             )

@@ -163,8 +163,8 @@ internal sealed class S7PlusDataSourceConnector : IDataSourceConnector
     /// <exception cref="InvalidOperationException">Not connected.</exception>
     public IAsyncEnumerable<DataPoint> SubscribeAsync(CancellationToken cancellationToken = default)
     {
-        SharedSessionPool<S7PlusPlcKey, S7PlusPoller>.Lease lease =
-            Volatile.Read(ref _lease) ?? throw new InvalidOperationException($"Not connected to PLC '{Host}'.");
+        SharedSessionPool<S7PlusPlcKey, S7PlusPoller>.Lease lease = Volatile.Read(ref _lease)
+            ?? throw new InvalidOperationException($"Not connected to PLC '{Host}'.");
 
         return ReadUpdatesAsync(lease, cancellationToken);
     }
@@ -352,7 +352,10 @@ internal sealed class S7PlusDataSourceConnector : IDataSourceConnector
             nodes[i] = await plc.ResolveAsync(variables[i].Path, ct);
         }
 
-        string[] leaves = [.. nodes.OfType<S7PlusNode>().SelectMany(node => node.LeafPaths()).Distinct(StringComparer.Ordinal)];
+        string[] leaves =
+        [
+            .. nodes.OfType<S7PlusNode>().SelectMany(node => node.LeafPaths()).Distinct(StringComparer.Ordinal),
+        ];
         IReadOnlyDictionary<string, LeafValue> values = new Dictionary<string, LeafValue>();
         DateTimeOffset started;
 

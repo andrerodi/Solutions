@@ -50,10 +50,7 @@ public sealed class DataProtectionKeyOptionsValidatorTests : IDisposable
         DataProtectionKeyOptions options = ValidOptions();
         options.Storage = KeyStorageKind.Sqlite;
 
-        AssertError(
-            Validate(options),
-            "SqliteConnectionString is required for SQLite key storage."
-        );
+        AssertError(Validate(options), "SqliteConnectionString is required for SQLite key storage.");
     }
 
     [Theory]
@@ -123,10 +120,7 @@ public sealed class DataProtectionKeyOptionsValidatorTests : IDisposable
         ValidationException exception = Assert.Throws<ValidationException>(() =>
             new ServiceCollection().AddInfrastructure(o => o.UseSqlite("Data Source=:memory:"), options)
         );
-        Assert.Contains(
-            exception.Errors,
-            e => e.ErrorMessage == "DPAPI key protection is only available on Windows."
-        );
+        Assert.Contains(exception.Errors, e => e.ErrorMessage == "DPAPI key protection is only available on Windows.");
     }
 
     [Fact]

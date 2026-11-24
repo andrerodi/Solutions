@@ -1,5 +1,4 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
-
   <ItemGroup>
     <ProjectReference Include="..\AndRod.Solutions.Base\AndRod.Solutions.Base.csproj" />
   </ItemGroup>
@@ -13,5 +12,4 @@
   <ItemGroup>
     <InternalsVisibleTo Include="AndRod.Solutions.Domain.Tests" />
   </ItemGroup>
-
 </Project>

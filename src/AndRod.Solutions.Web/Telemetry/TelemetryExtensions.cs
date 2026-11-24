@@ -50,11 +50,7 @@ internal static class TelemetryExtensions
             .WithTracing(tracing =>
                 tracing
                     .AddAspNetCoreInstrumentation()
-                    .AddSource(
-                        "System.Net.Http",
-                        "Microsoft.AspNetCore.Components",
-                        "AndRod.Solutions.*"
-                    )
+                    .AddSource("System.Net.Http", "Microsoft.AspNetCore.Components", "AndRod.Solutions.*")
             );
 
         if (!string.IsNullOrWhiteSpace(builder.Configuration[OTLP_ENDPOINT_KEY]))

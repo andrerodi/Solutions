@@ -10,7 +10,10 @@ internal static class S7PlusStructureValue
     /// A leaf that failed (or is missing from <paramref name="values"/>) is null in the value and makes the quality Bad;
     /// the other leaves keep their values.
     /// </summary>
-    public static (object? Value, DataQuality Quality) Build(S7PlusNode node, IReadOnlyDictionary<string, LeafValue> values)
+    public static (object? Value, DataQuality Quality) Build(
+        S7PlusNode node,
+        IReadOnlyDictionary<string, LeafValue> values
+    )
     {
         bool allGood = true;
         object? value = Assemble(node, values, ref allGood);

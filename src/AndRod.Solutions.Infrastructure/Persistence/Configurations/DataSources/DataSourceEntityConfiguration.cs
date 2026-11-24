@@ -50,8 +50,7 @@ internal sealed class DataSourceEntityConfiguration : IEntityTypeConfiguration<D
     }
 }
 
-internal sealed class OpcUaDataSourceEntityConfiguration
-    : IEntityTypeConfiguration<OpcUaDataSource>
+internal sealed class OpcUaDataSourceEntityConfiguration : IEntityTypeConfiguration<OpcUaDataSource>
 {
     public void Configure(EntityTypeBuilder<OpcUaDataSource> builder)
     {
@@ -60,8 +59,7 @@ internal sealed class OpcUaDataSourceEntityConfiguration
     }
 }
 
-internal sealed class S7PlusDataSourceEntityConfiguration
-    : IEntityTypeConfiguration<S7PlusDataSource>
+internal sealed class S7PlusDataSourceEntityConfiguration : IEntityTypeConfiguration<S7PlusDataSource>
 {
     public void Configure(EntityTypeBuilder<S7PlusDataSource> builder)
     {

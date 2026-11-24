@@ -11,10 +11,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AndRod.Solutions.Application.DataSources.CreateOpcUaDataSource;
 
-internal sealed class CreateOpcUaDataSourceCommandHandler(
-    IAppDbContext db,
-    IValidator<OpcUaDataSource> validator
-) : ICommandHandler<CreateOpcUaDataSourceCommand, Result<DataSourceId>>
+internal sealed class CreateOpcUaDataSourceCommandHandler(IAppDbContext db, IValidator<OpcUaDataSource> validator)
+    : ICommandHandler<CreateOpcUaDataSourceCommand, Result<DataSourceId>>
 {
     public async ValueTask<Result<DataSourceId>> Handle(
         CreateOpcUaDataSourceCommand command,

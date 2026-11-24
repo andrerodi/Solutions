@@ -205,10 +205,23 @@ public sealed class RouteRunnerTests : IAsyncDisposable
         new(Route.Create("Route 1", _source.Id, targets.Select(t => t.Id)), _source, targets);
 
     private DataPoint Point(double value) =>
-        new(_source.Id, _source.Name, DataSourceVariableId.New(), "Temperature", "ns=2;s=Temperature", value, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, DataQuality.Good);
+        new(
+            _source.Id,
+            _source.Name,
+            DataSourceVariableId.New(),
+            "Temperature",
+            "ns=2;s=Temperature",
+            value,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow,
+            DataQuality.Good
+        );
 
     private static MqttDataTarget Target(string name) =>
-        MqttDataTarget.Create(name, MqttDataTargetConfiguration.Create(new Uri("mqtt://localhost"), [MqttTopicLevel.Literal("plant")]));
+        MqttDataTarget.Create(
+            name,
+            MqttDataTargetConfiguration.Create(new Uri("mqtt://localhost"), [MqttTopicLevel.Literal("plant")])
+        );
 
     private static async Task WaitUntil(Func<bool> condition)
     {
@@ -262,7 +275,9 @@ public sealed class RouteRunnerTests : IAsyncDisposable
         public Task<Result<IReadOnlyList<DataPoint>>> ReadAsync(CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
-        public async IAsyncEnumerable<DataPoint> SubscribeAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+        public async IAsyncEnumerable<DataPoint> SubscribeAsync(
+            [EnumeratorCancellation] CancellationToken cancellationToken = default
+        )
         {
             await foreach (DataPoint point in _points.Reader.ReadAllAsync(cancellationToken))
             {
@@ -338,7 +353,10 @@ public sealed class RouteRunnerTests : IAsyncDisposable
             return Task.FromResult(result);
         }
 
-        public Task<Result> PublishAsync(IReadOnlyCollection<DataPoint> dataPoints, CancellationToken cancellationToken = default)
+        public Task<Result> PublishAsync(
+            IReadOnlyCollection<DataPoint> dataPoints,
+            CancellationToken cancellationToken = default
+        )
         {
             foreach (DataPoint point in dataPoints)
             {

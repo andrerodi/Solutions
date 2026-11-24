@@ -26,10 +26,7 @@ public sealed class OpcUaDataSourceVariable : DataSourceVariable
     {
         ArgumentNullException.ThrowIfNull(path);
 
-        return new OpcUaDataSourceVariable(
-            path,
-            string.IsNullOrWhiteSpace(name) ? NameOf(path) : name.Trim()
-        );
+        return new OpcUaDataSourceVariable(path, string.IsNullOrWhiteSpace(name) ? NameOf(path) : name.Trim());
     }
 
     /// <summary>
@@ -71,8 +68,7 @@ public sealed class OpcUaDataSourceVariable : DataSourceVariable
 /// A tank level: ns=2;s=Tank01.Level
 /// A boolean machine state: ns=2;s=Machine1.Running
 /// </remarks>
-internal sealed partial class OpcUaDataSourceVariableValidator
-    : AbstractValidator<OpcUaDataSourceVariable>
+internal sealed partial class OpcUaDataSourceVariableValidator : AbstractValidator<OpcUaDataSourceVariable>
 {
     private const string OPC_UA_NODE_ID_PATTERN = """
         ^
@@ -90,22 +86,15 @@ internal sealed partial class OpcUaDataSourceVariableValidator
         $
         """;
 
-    [GeneratedRegex(
-        OPC_UA_NODE_ID_PATTERN,
-        RegexOptions.IgnorePatternWhitespace | RegexOptions.CultureInvariant
-    )]
+    [GeneratedRegex(OPC_UA_NODE_ID_PATTERN, RegexOptions.IgnorePatternWhitespace | RegexOptions.CultureInvariant)]
     private static partial Regex OpcUaNodeIdRegex();
 
-    public OpcUaDataSourceVariableValidator(
-        IValidator<DataSourceVariable> variableEndpointValidator
-    )
+    public OpcUaDataSourceVariableValidator(IValidator<DataSourceVariable> variableEndpointValidator)
     {
         // Use base validator
         Include(variableEndpointValidator);
 
-        RuleFor(endpoint => endpoint.Path)
-            .Matches(OpcUaNodeIdRegex())
-            .WithMessage(INVALID_PATH_MESSAGE);
+        RuleFor(endpoint => endpoint.Path).Matches(OpcUaNodeIdRegex()).WithMessage(INVALID_PATH_MESSAGE);
     }
 
     internal const string INVALID_PATH_MESSAGE = "The path must be a valid OPC UA variable endpoint path.";

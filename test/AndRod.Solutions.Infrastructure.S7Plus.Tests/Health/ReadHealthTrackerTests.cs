@@ -102,7 +102,8 @@ public class ReadHealthTrackerTests
     public void LastRefreshPeriods_KeepsTen()
     {
         var t = New();
-        for (var i = 1; i <= 12; i++) Rec(t, i);
+        for (var i = 1; i <= 12; i++)
+            Rec(t, i);
         Assert.Equal(10, t.LastRefreshPeriods.Count);
         Assert.Equal(TimeSpan.FromMilliseconds(3), t.LastRefreshPeriods[0]);
         Assert.Equal(TimeSpan.FromMilliseconds(12), t.LastRefreshPeriods[^1]);

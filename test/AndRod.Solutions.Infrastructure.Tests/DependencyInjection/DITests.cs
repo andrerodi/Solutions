@@ -49,11 +49,7 @@ public sealed class DITests : IDisposable
     {
         bool invoked = false;
 
-        new ServiceCollection().AddInfrastructure(
-            o => o.UseSqlite(_connection),
-            KeyOptions(),
-            _ => invoked = true
-        );
+        new ServiceCollection().AddInfrastructure(o => o.UseSqlite(_connection), KeyOptions(), _ => invoked = true);
 
         Assert.True(invoked);
     }
@@ -61,9 +57,7 @@ public sealed class DITests : IDisposable
     [Fact]
     public void AddInfrastructure_NullDbContextConfiguration_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() =>
-            new ServiceCollection().AddInfrastructure(null!, KeyOptions())
-        );
+        Assert.Throws<ArgumentNullException>(() => new ServiceCollection().AddInfrastructure(null!, KeyOptions()));
     }
 
     [Fact]

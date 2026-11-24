@@ -61,11 +61,7 @@ internal sealed class CreateS7PlusDataSourceCommandHandler(IAppDbContext db, IVa
         }
 
         db.DataSources.Add(source);
-        Result saved = await db.SaveUniquelyNamedAsync(
-            ct => NameTakenAsync(name, ct),
-            nameConflict,
-            cancellationToken
-        );
+        Result saved = await db.SaveUniquelyNamedAsync(ct => NameTakenAsync(name, ct), nameConflict, cancellationToken);
 
         return saved.IsSuccess ? source.Id : Result.Conflict([.. saved.Errors]);
     }

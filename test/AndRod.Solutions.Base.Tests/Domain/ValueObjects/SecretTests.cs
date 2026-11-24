@@ -31,11 +31,8 @@ public class SecretTests
         Result<Secret> result = Secret.Create(string.Empty);
 
         Assert.Equal(ResultStatus.Invalid, result.Status);
-        Assert.Contains(
-            result.ValidationErrors,
-            e =>
-                e.ErrorMessage
-                == "Secret must not be empty. Use Secret.Empty for an intentionally empty secret."
+        Assert.Contains(result.ValidationErrors, e =>
+            e.ErrorMessage == "Secret must not be empty. Use Secret.Empty for an intentionally empty secret."
         );
     }
 

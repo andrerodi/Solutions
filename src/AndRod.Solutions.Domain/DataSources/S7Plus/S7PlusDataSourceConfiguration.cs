@@ -91,14 +91,7 @@ public sealed class S7PlusDataSourceConfiguration : DataSourceConfiguration
         TimeSpan maxPollInterval
     )
     {
-        return new S7PlusDataSourceConfiguration(
-            host,
-            securityMode,
-            userName,
-            password,
-            pollInterval,
-            maxPollInterval
-        );
+        return new S7PlusDataSourceConfiguration(host, securityMode, userName, password, pollInterval, maxPollInterval);
     }
 
     /// <summary>Creates a new <see cref="S7PlusDataSourceConfiguration"/> with default values.</summary>

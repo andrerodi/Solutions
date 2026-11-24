@@ -54,11 +54,7 @@ public sealed class RabbitMqDataTargetConfiguration : DataTargetConfiguration
     /// <param name="brokerUrl">The AMQP URL of the broker, e.g. <c>amqp://broker:5672/vhost</c>.</param>
     /// <param name="exchange">The exchange to publish to; <see cref="DefaultExchange"/> for the default exchange.</param>
     /// <param name="routingKey">The routing key used when publishing.</param>
-    public static RabbitMqDataTargetConfiguration Create(
-        Uri brokerUrl,
-        string exchange,
-        string routingKey
-    )
+    public static RabbitMqDataTargetConfiguration Create(Uri brokerUrl, string exchange, string routingKey)
     {
         return new RabbitMqDataTargetConfiguration(brokerUrl, exchange, routingKey);
     }
@@ -92,8 +88,7 @@ public sealed class RabbitMqDataTargetConfiguration : DataTargetConfiguration
     public string RoutingKey { get; private set; }
 }
 
-internal sealed class RabbitMqDataTargetConfigurationValidator
-    : AbstractValidator<RabbitMqDataTargetConfiguration>
+internal sealed class RabbitMqDataTargetConfigurationValidator : AbstractValidator<RabbitMqDataTargetConfiguration>
 {
     public RabbitMqDataTargetConfigurationValidator(
         IValidator<DataTargetConfiguration> dataTargetConfigurationValidator
@@ -110,20 +105,17 @@ internal sealed class RabbitMqDataTargetConfigurationValidator
                 exchange is null
                 || RabbitMqDataTargetConfiguration.ByteLength(exchange) <= RabbitMqDataTargetConfiguration.MaxNameLength
             )
-            .WithMessage(
-                $"Exchange must not exceed {RabbitMqDataTargetConfiguration.MaxNameLength} bytes (UTF-8)."
-            );
+            .WithMessage($"Exchange must not exceed {RabbitMqDataTargetConfiguration.MaxNameLength} bytes (UTF-8).");
 
         RuleFor(x => x.RoutingKey)
             .NotEmpty()
             .WithMessage("Routing key must not be empty.")
             .Must(routingKey =>
                 routingKey is null
-                || RabbitMqDataTargetConfiguration.ByteLength(routingKey) <= RabbitMqDataTargetConfiguration.MaxNameLength
+                || RabbitMqDataTargetConfiguration.ByteLength(routingKey)
+                    <= RabbitMqDataTargetConfiguration.MaxNameLength
             )
-            .WithMessage(
-                $"Routing key must not exceed {RabbitMqDataTargetConfiguration.MaxNameLength} bytes (UTF-8)."
-            )
+            .WithMessage($"Routing key must not exceed {RabbitMqDataTargetConfiguration.MaxNameLength} bytes (UTF-8).")
             .MustHaveOnlyKnownPlaceholders("Routing key");
     }
 }

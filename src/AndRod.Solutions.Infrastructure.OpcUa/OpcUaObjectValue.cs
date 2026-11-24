@@ -46,11 +46,7 @@ internal sealed class OpcUaObjectValue
     /// The source timestamp is that of the most recent member value. The quality is the worst of the members;
     /// <see cref="DataQuality.Uncertain"/> as long as a member has no value yet.
     /// </remarks>
-    public DataPoint ToDataPoint(
-        DataSource source,
-        DateTimeOffset receivedAt,
-        IServiceMessageContext messageContext
-    )
+    public DataPoint ToDataPoint(DataSource source, DateTimeOffset receivedAt, IServiceMessageContext messageContext)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(messageContext);

@@ -11,10 +11,9 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace AndRod.Solutions.Infrastructure.Persistence;
 
-public sealed class AppDbContext(
-    DbContextOptions<AppDbContext> options,
-    IDataProtectionProvider dataProtectionProvider
-) : DbContext(options), IAppDbContext
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IDataProtectionProvider dataProtectionProvider)
+    : DbContext(options),
+        IAppDbContext
 {
     /// <summary>
     /// The provider the <see cref="SecretProtector"/> is created from. It is a singleton in production,

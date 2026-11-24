@@ -6,8 +6,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace AndRod.Solutions.Infrastructure.Persistence.Configurations.DataSources;
 
-internal sealed class DataSourceVariableEntityConfiguration
-    : IEntityTypeConfiguration<DataSourceVariable>
+internal sealed class DataSourceVariableEntityConfiguration : IEntityTypeConfiguration<DataSourceVariable>
 {
     public void Configure(EntityTypeBuilder<DataSourceVariable> builder)
     {
@@ -18,9 +17,7 @@ internal sealed class DataSourceVariableEntityConfiguration
         builder.Property(x => x.Name).HasMaxLength(DataSourceVariable.MaxNameLength).IsRequired();
 
         // Backs the "no duplicate paths" rule of DataSource.AddVariableEndpoint.
-        builder
-            .HasIndex(DataSourceEntityConfiguration.DATA_SOURCE_ID, nameof(DataSourceVariable.Path))
-            .IsUnique();
+        builder.HasIndex(DataSourceEntityConfiguration.DATA_SOURCE_ID, nameof(DataSourceVariable.Path)).IsUnique();
 
         builder
             .HasDiscriminator<string>("EndpointType")

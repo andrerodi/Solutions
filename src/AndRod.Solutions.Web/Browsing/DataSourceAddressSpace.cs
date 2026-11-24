@@ -30,43 +30,36 @@ public sealed class DataSourceAddressSpace(
     public static DataSourceAddressSpace ForOpcUa(
         DataSourceConnectorProvider connectorProvider,
         OpcUaDataSourceConfiguration configuration
-    ) =>
-        new(
-            connectorProvider,
-            configuration.EndpointUrl.ToString(),
-            node =>
+    ) => new(connectorProvider, configuration.EndpointUrl.ToString(), node =>
+        {
+            OpcUaDataSource source = OpcUaDataSource.Create(node is null ? "Web browser" : "Web reader", configuration);
+
+            if (node is not null)
             {
-                OpcUaDataSource source = OpcUaDataSource.Create(node is null ? "Web browser" : "Web reader", configuration);
-
-                if (node is not null)
-                {
-                    source.AddVariableEndpoint(OpcUaDataSourceVariable.Create(node.Path, node.Name));
-                }
-
-                return source;
+                source.AddVariableEndpoint(OpcUaDataSourceVariable.Create(node.Path, node.Name));
             }
-        );
+
+            return source;
+        });
 
     /// <summary>Browses an S7comm-Plus PLC.</summary>
     public static DataSourceAddressSpace ForS7Plus(
         DataSourceConnectorProvider connectorProvider,
         S7PlusDataSourceConfiguration configuration
-    ) =>
-        new(
-            connectorProvider,
-            configuration.Host,
-            node =>
+    ) => new(connectorProvider, configuration.Host, node =>
+        {
+            S7PlusDataSource source = S7PlusDataSource.Create(
+                node is null ? "Web browser" : "Web reader",
+                configuration
+            );
+
+            if (node is not null)
             {
-                S7PlusDataSource source = S7PlusDataSource.Create(node is null ? "Web browser" : "Web reader", configuration);
-
-                if (node is not null)
-                {
-                    source.AddVariableEndpoint(S7PlusDataSourceVariable.Create(node.Path, node.Name));
-                }
-
-                return source;
+                source.AddVariableEndpoint(S7PlusDataSourceVariable.Create(node.Path, node.Name));
             }
-        );
+
+            return source;
+        });
 
     /// <summary>
     /// Serializes browsing with itself and with <see cref="DisposeAsync"/>. Not disposed: a browse still waiting for it

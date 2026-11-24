@@ -27,10 +27,7 @@ public interface IDataTargetPublisher : IAsyncDisposable
     /// Publishes the given data points.
     /// </summary>
     /// <returns><see cref="ResultStatus.Unavailable"/> if not connected or the target rejects a message.</returns>
-    Task<Result> PublishAsync(
-        IReadOnlyCollection<DataPoint> dataPoints,
-        CancellationToken cancellationToken = default
-    );
+    Task<Result> PublishAsync(IReadOnlyCollection<DataPoint> dataPoints, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Checks whether the target is available and working, by asking it over the open connection rather than

@@ -94,11 +94,7 @@ internal sealed class UpdateS7PlusDataSourceCommandHandler(
             check = budget.Value;
         }
 
-        Result saved = await db.SaveUniquelyNamedAsync(
-            ct => NameTakenAsync(name, ct),
-            nameConflict,
-            cancellationToken
-        );
+        Result saved = await db.SaveUniquelyNamedAsync(ct => NameTakenAsync(name, ct), nameConflict, cancellationToken);
 
         return saved.IsSuccess ? check : Result.Conflict([.. saved.Errors]);
 

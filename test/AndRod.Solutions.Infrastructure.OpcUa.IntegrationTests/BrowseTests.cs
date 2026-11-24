@@ -17,10 +17,7 @@ public sealed class BrowseTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        _server = await TestOpcUaServer.StartAsync(
-            new TestOpcUaServerOptions { StructureWithMembers = true },
-            Ct
-        );
+        _server = await TestOpcUaServer.StartAsync(new TestOpcUaServerOptions { StructureWithMembers = true }, Ct);
     }
 
     public async ValueTask DisposeAsync()

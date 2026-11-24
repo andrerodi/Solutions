@@ -140,7 +140,11 @@ internal sealed class S7PlusPoller : IAsyncDisposable
     /// </summary>
     public bool IsBroken
     {
-        get { lock (_sync) return _brokenBy is not null; }
+        get
+        {
+            lock (_sync)
+                return _brokenBy is not null;
+        }
     }
 
     /// <summary>
@@ -241,37 +245,38 @@ internal sealed class S7PlusPoller : IAsyncDisposable
 
         return new PollSubscription(subscriber.Channel.Reader, () => Leave(group, subscriber));
 
-        Task<Group> SubscribeUnderGateAsync() => WithPlcAsync(
-            async (plc, token) =>
-            {
-                ResolvedVariable[] resolved = await ResolveAsync(plc, variables, token);
-
-                lock (_sync)
+        Task<Group> SubscribeUnderGateAsync() =>
+            WithPlcAsync(
+                async (plc, token) =>
                 {
-                    // Dispose and Break complete the subscribers they see under this lock, so none may join after.
-                    ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-                    ThrowIfBroken();
+                    ResolvedVariable[] resolved = await ResolveAsync(plc, variables, token);
 
-                    if (!_groups.TryGetValue(source.Id, out Group? existing))
+                    lock (_sync)
                     {
-                        existing = new Group(source.Id, Now);
-                        _groups.Add(source.Id, existing);
+                        // Dispose and Break complete the subscribers they see under this lock, so none may join after.
+                        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+                        ThrowIfBroken();
+
+                        if (!_groups.TryGetValue(source.Id, out Group? existing))
+                        {
+                            existing = new Group(source.Id, Now);
+                            _groups.Add(source.Id, existing);
+                        }
+
+                        existing.Configure(
+                            source.Name,
+                            configuration.PollInterval,
+                            configuration.MaxPollInterval,
+                            variables,
+                            resolved
+                        );
+                        existing.Subscribers.Add(subscriber);
+
+                        return existing;
                     }
-
-                    existing.Configure(
-                        source.Name,
-                        configuration.PollInterval,
-                        configuration.MaxPollInterval,
-                        variables,
-                        resolved
-                    );
-                    existing.Subscribers.Add(subscriber);
-
-                    return existing;
-                }
-            },
-            ct
-        );
+                },
+                ct
+            );
     }
 
     /// <summary>
@@ -297,9 +302,7 @@ internal sealed class S7PlusPoller : IAsyncDisposable
         {
             if (!_groups.TryGetValue(id, out Group? group))
             {
-                PendingSubscribe? waiting = _pending
-                    .Where(pending => pending.Id == id)
-                    .MinBy(pending => pending.Since);
+                PendingSubscribe? waiting = _pending.Where(pending => pending.Id == id).MinBy(pending => pending.Since);
 
                 if (waiting is null)
                 {
@@ -308,7 +311,17 @@ internal sealed class S7PlusPoller : IAsyncDisposable
 
                 TimeSpan waited = Now - waiting.Since;
 
-                return new SourceTiming(Judge(HealthStatus.Healthy, waited, waiting.Max), [], [], null, null, [], [], null, waited);
+                return new SourceTiming(
+                    Judge(HealthStatus.Healthy, waited, waiting.Max),
+                    [],
+                    [],
+                    null,
+                    null,
+                    [],
+                    [],
+                    null,
+                    waited
+                );
             }
 
             tracker = group.Tracker;
@@ -399,7 +412,10 @@ internal sealed class S7PlusPoller : IAsyncDisposable
             async (plc, token) =>
             {
                 using CancellationTokenSource timer = new(timeout, _time);
-                using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(token, timer.Token);
+                using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(
+                    token,
+                    timer.Token
+                );
                 bool running = await plc.IsRunningAsync(linked.Token);
                 _cpuState = new CpuState(running, Now);
 
@@ -521,7 +537,6 @@ internal sealed class S7PlusPoller : IAsyncDisposable
                 _wakeRequested = false;
                 return;
             }
-
 
             foreach (Group group in _groups.Values)
             {
@@ -1128,7 +1143,10 @@ internal sealed class S7PlusPoller : IAsyncDisposable
         public void SetVariables(ResolvedVariable[] resolved)
         {
             Variables = resolved;
-            UnknownPaths = [.. resolved.Where(variable => variable.Node is null).Select(variable => variable.Variable.Path)];
+            UnknownPaths =
+            [
+                .. resolved.Where(variable => variable.Node is null).Select(variable => variable.Variable.Path),
+            ];
         }
     }
 
@@ -1136,7 +1154,9 @@ internal sealed class S7PlusPoller : IAsyncDisposable
     private sealed class Subscriber
     {
         /// <summary>Only the loop uses it (writes, and clears it after a program change), so it needs no lock.</summary>
-        private readonly Dictionary<string, (LeafValue[] Leaves, DataQuality Quality)> _sent = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, (LeafValue[] Leaves, DataQuality Quality)> _sent = new(
+            StringComparer.Ordinal
+        );
 
         public Channel<VariableUpdate> Channel { get; } =
             System.Threading.Channels.Channel.CreateBounded<VariableUpdate>(

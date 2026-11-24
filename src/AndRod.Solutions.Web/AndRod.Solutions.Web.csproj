@@ -1,5 +1,4 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Web">
-
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
@@ -31,7 +30,11 @@
 
   <ItemGroup>
     <!-- The licenses of shipped third-party components (S7CommPlusDriver is LGPL) go with the product. -->
-    <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None
+      Include="..\..\THIRD-PARTY-NOTICES.md"
+      Link="THIRD-PARTY-NOTICES.md"
+      CopyToOutputDirectory="PreserveNewest"
+      CopyToPublishDirectory="PreserveNewest"
+    />
   </ItemGroup>
-
 </Project>

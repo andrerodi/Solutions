@@ -149,7 +149,10 @@ internal sealed class FakeS7PlusPlc(TimeProvider time) : IS7PlusPlc
     /// <summary>Thrown by the next <see cref="ResolveTagsAsync"/>, then cleared.</summary>
     public Exception? TagResolveFailure { get; set; }
 
-    public async Task<IReadOnlySet<string>> ResolveTagsAsync(IReadOnlyCollection<string> leafPaths, CancellationToken ct)
+    public async Task<IReadOnlySet<string>> ResolveTagsAsync(
+        IReadOnlyCollection<string> leafPaths,
+        CancellationToken ct
+    )
     {
         using Call _ = Enter();
         await Task.Yield();
@@ -208,7 +211,8 @@ internal sealed class FakeS7PlusPlc(TimeProvider time) : IS7PlusPlc
 
         return paths.ToDictionary(
             path => path,
-            path => !IsConnected ? LeafValue.Bad("error: not connected")
+            path =>
+                !IsConnected ? LeafValue.Bad("error: not connected")
                 : !ResolvedTags.ContainsKey(path) ? LeafValue.Bad("unknown symbol")
                 : Values.TryGetValue(path, out LeafValue? value) ? value
                 : LeafValue.Bad("unknown symbol"),

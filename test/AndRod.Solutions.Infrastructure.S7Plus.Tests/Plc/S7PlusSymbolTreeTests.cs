@@ -9,13 +9,32 @@ public class S7PlusSymbolTreeTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static S7CommPlusBrowseNode Block(string name, string symbolPath) =>
-        new() { Name = name, SymbolPath = symbolPath, IsStructure = true, HasChildren = true, NativeTypeName = "Struct" };
+        new()
+        {
+            Name = name,
+            SymbolPath = symbolPath,
+            IsStructure = true,
+            HasChildren = true,
+            NativeTypeName = "Struct",
+        };
 
     private static S7CommPlusBrowseNode Structure(string name, string symbolPath, bool isArray = false) =>
-        new() { Name = name, SymbolPath = symbolPath, IsStructure = true, HasChildren = true, IsArray = isArray };
+        new()
+        {
+            Name = name,
+            SymbolPath = symbolPath,
+            IsStructure = true,
+            HasChildren = true,
+            IsArray = isArray,
+        };
 
     private static S7CommPlusBrowseNode Leaf(string name, string symbolPath, string type = "Real") =>
-        new() { Name = name, SymbolPath = symbolPath, NativeTypeName = type };
+        new()
+        {
+            Name = name,
+            SymbolPath = symbolPath,
+            NativeTypeName = type,
+        };
 
     /// <summary>A fake symbol browser: children by symbol path, "" for the data blocks; records what was asked.</summary>
     private sealed class FakeBrowser(Dictionary<string, S7CommPlusBrowseNode[]> children)
@@ -47,7 +66,10 @@ public class S7PlusSymbolTreeTests
 
         Assert.False(result.IsTruncated);
         DataSourceNode db = Assert.Single(result.Nodes);
-        Assert.Equal(("DB1", "DB1", DataSourceNodeKind.Object, (string?)null, true), (db.Path, db.Name, db.Kind, db.DataType, db.IsSelectable));
+        Assert.Equal(
+            ("DB1", "DB1", DataSourceNodeKind.Object, (string?)null, true),
+            (db.Path, db.Name, db.Kind, db.DataType, db.IsSelectable)
+        );
         Assert.Equal(["Motor", "Count"], db.Children.Select(child => child.Name));
         Assert.Equal((DataSourceNodeKind.Variable, "Int"), (db.Children[1].Kind, db.Children[1].DataType));
 

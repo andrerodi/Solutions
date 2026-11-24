@@ -45,7 +45,10 @@ public sealed class PlcTests(ITestOutputHelper output)
         S7PlusNode? node = await plc.ResolveAsync("dbD_GlobalSettings.LifeBit", Ct);
 
         Assert.NotNull(node);
-        Assert.Equal(("LifeBit", "dbD_GlobalSettings.LifeBit", S7PlusNodeKind.Leaf), (node.Name, node.SymbolPath, node.Kind));
+        Assert.Equal(
+            ("LifeBit", "dbD_GlobalSettings.LifeBit", S7PlusNodeKind.Leaf),
+            (node.Name, node.SymbolPath, node.Kind)
+        );
         Assert.Empty(node.Children);
     }
 
@@ -152,10 +155,15 @@ public sealed class PlcTests(ITestOutputHelper output)
         DataSourceNode settings = Assert.Single(result.Nodes, node => node.Name == "dbD_GlobalSettings");
         Assert.Equal(DataSourceNodeKind.Object, settings.Kind);
         DataSourceNode lifeBit = Assert.Single(settings.Children, node => node.Name == "LifeBit");
-        Assert.Equal(("dbD_GlobalSettings.LifeBit", DataSourceNodeKind.Variable, "Bool"), (lifeBit.Path, lifeBit.Kind, lifeBit.DataType));
+        Assert.Equal(
+            ("dbD_GlobalSettings.LifeBit", DataSourceNodeKind.Variable, "Bool"),
+            (lifeBit.Path, lifeBit.Kind, lifeBit.DataType)
+        );
         Assert.Contains(result.Nodes, node => node.Name == "dbD_Recipe");
 
-        Assert.DoesNotContain(result.Nodes, node => node.Name is "IArea" or "QArea" or "MArea" or "S7Timers" or "S7Counters");
+        Assert.DoesNotContain(result.Nodes, node =>
+            node.Name is "IArea" or "QArea" or "MArea" or "S7Timers" or "S7Counters"
+        );
 
         DataSourceBrowseResult small = await plc.BrowseAsync(maxNodes: 10, Ct);
         Assert.True(small.IsTruncated);
@@ -182,6 +190,7 @@ public sealed class PlcTests(ITestOutputHelper output)
             Assert.Equal(node.Kind == DataSourceNodeKind.Variable, resolved.Kind == S7PlusNodeKind.Leaf);
         }
 
-        static IEnumerable<DataSourceNode> Flatten(DataSourceNode node) => node.Children.SelectMany(Flatten).Prepend(node);
+        static IEnumerable<DataSourceNode> Flatten(DataSourceNode node) =>
+            node.Children.SelectMany(Flatten).Prepend(node);
     }
 }

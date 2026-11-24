@@ -36,11 +36,8 @@ public class PasswordHashTests
         Result<PasswordHash> result = PasswordHash.Create(string.Empty, _hasher);
 
         Assert.Equal(ResultStatus.Invalid, result.Status);
-        Assert.Contains(
-            result.ValidationErrors,
-            e =>
-                e.ErrorMessage
-                == "Password must not be empty. Use PasswordHash.Empty for an intentionally empty password."
+        Assert.Contains(result.ValidationErrors, e =>
+            e.ErrorMessage == "Password must not be empty. Use PasswordHash.Empty for an intentionally empty password."
         );
         _hasher.DidNotReceiveWithAnyArgs().Hash(default!);
     }

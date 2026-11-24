@@ -14,9 +14,8 @@ namespace AndRod.Solutions.Infrastructure.S7Plus.IntegrationTests;
 /// </summary>
 internal static class TestPlc
 {
-    public static string Host => Environment.GetEnvironmentVariable("S7PLUS_TEST_HOST") is { Length: > 0 } host
-        ? host
-        : "192.168.2.150";
+    public static string Host =>
+        Environment.GetEnvironmentVariable("S7PLUS_TEST_HOST") is { Length: > 0 } host ? host : "192.168.2.150";
 
     /// <summary>Skips the current test when the PLC does not accept a TCP connection on port 102 within 2 s.</summary>
     public static async Task SkipIfUnreachableAsync()

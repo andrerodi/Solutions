@@ -10,7 +10,10 @@ public class DataTargetPublisherProviderTests
 {
     private readonly MqttDataTarget _target = MqttDataTarget.Create(
         "Broker",
-        MqttDataTargetConfiguration.Create(new Uri("mqtt://localhost"), [MqttTopicLevel.Literal("plant"), MqttTopicLevel.Literal("line1")])
+        MqttDataTargetConfiguration.Create(
+            new Uri("mqtt://localhost"),
+            [MqttTopicLevel.Literal("plant"), MqttTopicLevel.Literal("line1")]
+        )
     );
 
     [Fact]
@@ -30,7 +33,9 @@ public class DataTargetPublisherProviderTests
     [Fact]
     public void Create_WithoutMatchingFactory_ReturnsError()
     {
-        Result<IDataTargetPublisher> result = new DataTargetPublisherProvider([Factory(canCreate: false)]).Create(_target);
+        Result<IDataTargetPublisher> result = new DataTargetPublisherProvider([Factory(canCreate: false)]).Create(
+            _target
+        );
 
         Assert.Equal(ResultStatus.Error, result.Status);
         Assert.Contains(nameof(MqttDataTarget), result.Errors.Single());

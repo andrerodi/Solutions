@@ -26,9 +26,7 @@ public sealed class DataSourceConnectorProvider(IEnumerable<IDataSourceConnector
         IDataSourceConnectorFactory? factory = _factories.FirstOrDefault(f => f.CanCreate(source));
 
         return factory is null
-            ? Result.Error(
-                $"No connector is registered for data sources of type '{source.GetType().Name}'."
-            )
+            ? Result.Error($"No connector is registered for data sources of type '{source.GetType().Name}'.")
             : Result.Success(factory.Create(source));
     }
 }

@@ -93,7 +93,11 @@ public class OpcUaValueConverterTests
     [Fact]
     public void Matrix_IsNestedArrays()
     {
-        MatrixOf<int> matrix = new[,] { { 1, 2, 3 }, { 4, 5, 6 } };
+        MatrixOf<int> matrix = new[,]
+        {
+            { 1, 2, 3 },
+            { 4, 5, 6 },
+        };
 
         object?[] rows = Assert.IsType<object?[]>(Convert(Variant.From(matrix)));
 
@@ -129,7 +133,10 @@ public class OpcUaValueConverterTests
     [Fact]
     public void UndecodableStructure_IsJsonWithRawBody()
     {
-        var extensionObject = new ExtensionObject(new ExpandedNodeId("Unknown", 2), new ByteString(new byte[] { 1, 2, 3 }));
+        var extensionObject = new ExtensionObject(
+            new ExpandedNodeId("Unknown", 2),
+            new ByteString(new byte[] { 1, 2, 3 })
+        );
 
         JsonElement json = Assert.IsType<JsonElement>(Convert(new Variant(extensionObject)));
 
@@ -157,7 +164,14 @@ public class OpcUaValueConverterTests
             new Variant(new StatusCode(0x80000000)),
             new Variant(new DataValue(new Variant(new LocalizedText("A")))),
             new Variant(new ExtensionObject(new Opc.Ua.Range(1, 0))),
-            Variant.From((MatrixOf<int>)new[,] { { 1, 2 }, { 3, 4 } }),
+            Variant.From(
+                (MatrixOf<int>)
+                    new[,]
+                    {
+                        { 1, 2 },
+                        { 3, 4 },
+                    }
+            ),
             Variant.From(new[] { new NodeId("A", 2) }),
             Variant.From(new[] { new Variant(new QualifiedName("A", 2)) })
         );
