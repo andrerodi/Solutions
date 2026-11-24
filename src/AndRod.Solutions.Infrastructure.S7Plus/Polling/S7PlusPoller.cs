@@ -90,6 +90,9 @@ internal sealed class S7PlusPoller : IAsyncDisposable
     /// <summary>Guards <see cref="_groups"/>, the groups' state, the wake-up and the broken/disposed state.</summary>
     private readonly Lock _sync = new();
     private readonly Dictionary<DataSourceId, Group> _groups = [];
+
+    /// <summary>Subscribes in progress (resolving, or waiting for the PLC to be free); guarded by <see cref="_sync"/>.</summary>
+    private readonly List<PendingSubscribe> _pending = [];
     private readonly CancellationTokenSource _stop = new();
 
     private Task? _loop;
@@ -202,7 +205,43 @@ internal sealed class S7PlusPoller : IAsyncDisposable
         DataSourceVariable[] variables = [.. source.S7PlusVariableEndpoints];
         Subscriber subscriber = new();
 
-        Group group = await WithPlcAsync(
+        // Until the group exists (resolving can wait for a busy PLC and take long), the health counts the wait.
+        PendingSubscribe pending = new(source.Id, configuration.MaxPollInterval, Now);
+
+        lock (_sync)
+        {
+            _pending.Add(pending);
+        }
+
+        Group group;
+
+        try
+        {
+            group = await SubscribeUnderGateAsync();
+        }
+        finally
+        {
+            lock (_sync)
+            {
+                _pending.Remove(pending);
+            }
+        }
+
+        if (group.UnknownPaths.Count > 0)
+        {
+            _logger.LogWarning(
+                "PLC {Host} has no symbol for {Paths} of data source {SourceName}; they are Bad.",
+                Host,
+                group.UnknownPaths,
+                source.Name
+            );
+        }
+
+        Wake();
+
+        return new PollSubscription(subscriber.Channel.Reader, () => Leave(group, subscriber));
+
+        Task<Group> SubscribeUnderGateAsync() => WithPlcAsync(
             async (plc, token) =>
             {
                 ResolvedVariable[] resolved = await ResolveAsync(plc, variables, token);
@@ -233,23 +272,12 @@ internal sealed class S7PlusPoller : IAsyncDisposable
             },
             ct
         );
-
-        if (group.UnknownPaths.Count > 0)
-        {
-            _logger.LogWarning(
-                "PLC {Host} has no symbol for {Paths} of data source {SourceName}; they are Bad.",
-                Host,
-                group.UnknownPaths,
-                source.Name
-            );
-        }
-
-        Wake();
-
-        return new PollSubscription(subscriber.Channel.Reader, () => Leave(group, subscriber));
     }
 
-    /// <summary>The read timing of the group of <paramref name="id"/>, or null if the source has no group.</summary>
+    /// <summary>
+    /// The read timing of the group of <paramref name="id"/>; while the source is only subscribing, the time it has
+    /// waited for its first values; null if neither.
+    /// </summary>
     /// <remarks>
     /// The status is the tracker's, at least Degraded while the source has unknown paths or bad tags, and Unhealthy
     /// while the connection is down (until the next successful pass). The age of the source's values counts too, so a
@@ -269,7 +297,18 @@ internal sealed class S7PlusPoller : IAsyncDisposable
         {
             if (!_groups.TryGetValue(id, out Group? group))
             {
-                return null;
+                PendingSubscribe? waiting = _pending
+                    .Where(pending => pending.Id == id)
+                    .MinBy(pending => pending.Since);
+
+                if (waiting is null)
+                {
+                    return null;
+                }
+
+                TimeSpan waited = Now - waiting.Since;
+
+                return new SourceTiming(Judge(HealthStatus.Healthy, waited, waiting.Max), [], [], null, null, [], [], null, waited);
             }
 
             tracker = group.Tracker;
@@ -287,22 +326,8 @@ internal sealed class S7PlusPoller : IAsyncDisposable
             status = HealthStatus.Degraded;
         }
 
-        if (age > max * StaleUnhealthyFactor)
-        {
-            status = HealthStatus.Unhealthy;
-        }
-        else if (age > max && status > HealthStatus.Degraded)
-        {
-            status = HealthStatus.Degraded;
-        }
-
-        if (_connectionDown)
-        {
-            status = HealthStatus.Unhealthy;
-        }
-
         return new SourceTiming(
-            status,
+            Judge(status, age, max),
             tracker.LastRefreshPeriods,
             tracker.LastReadClasses,
             tracker.LastPassDuration,
@@ -312,6 +337,20 @@ internal sealed class S7PlusPoller : IAsyncDisposable
             failure,
             age
         );
+    }
+
+    /// <summary>
+    /// <paramref name="status"/>, lowered by the age of the values (see <see cref="TimingOf"/>) and to Unhealthy while
+    /// the connection is down.
+    /// </summary>
+    private HealthStatus Judge(HealthStatus status, TimeSpan age, TimeSpan max)
+    {
+        if (_connectionDown || age > max * StaleUnhealthyFactor)
+        {
+            return HealthStatus.Unhealthy;
+        }
+
+        return age > max && status > HealthStatus.Degraded ? HealthStatus.Degraded : status;
     }
 
     /// <summary>The groups other than <paramref name="changed"/>'s, for the poll budget check.</summary>
@@ -1017,6 +1056,9 @@ internal sealed class S7PlusPoller : IAsyncDisposable
 
     /// <summary>A variable resolved to its tree; <see cref="Node"/> is null if the PLC has no such symbol.</summary>
     private sealed record ResolvedVariable(DataSourceVariable Variable, S7PlusNode? Node, string[] Leaves);
+
+    /// <summary>A subscribe of the source <see cref="Id"/> that started at <see cref="Since"/> and has no group yet.</summary>
+    private sealed record PendingSubscribe(DataSourceId Id, TimeSpan Max, TimeSpan Since);
 
     /// <summary>Whether the CPU was in RUN, and when that was read (monotonic).</summary>
     private sealed record CpuState(bool Running, TimeSpan At);

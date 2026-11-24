@@ -606,6 +606,40 @@ public sealed class S7PlusPollerTests : IAsyncLifetime
         await PassAsync();
     }
 
+    [Fact]
+    public async Task SubscribeStillResolving_OlderThanMax_NotHealthy()
+    {
+        _plc.AddLeaf("DB.A", 1);
+        _plc.AddLeaf("DB.B", 2);
+        await _poller.StartAsync(Ct);
+        FakeS7PlusPlc.Hold hold = _plc.HoldNextRead();
+        await using PollSubscription x = await _poller.SubscribeAsync(
+            Source("X", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(10), "DB.A"),
+            Ct
+        );
+        await hold.Entered.Task.WaitAsync(SafetyTimeout, Ct);
+
+        // Y waits for the PLC to resolve its variables: no group yet, but a subscriber waiting for values.
+        S7PlusDataSource y = Source("Y", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "DB.B");
+        Task<PollSubscription> subscribing = _poller.SubscribeAsync(y, Ct);
+        SourceTiming? waiting = _poller.TimingOf(y.Id);
+        Assert.Equal(HealthStatus.Healthy, waiting?.Status);
+
+        _time.Advance(TimeSpan.FromSeconds(3));
+        SourceTiming late = _poller.TimingOf(y.Id)!;
+        Assert.Equal(HealthStatus.Degraded, late.Status);
+        Assert.Equal(TimeSpan.FromSeconds(3), late.SinceLastRead);
+
+        _time.Advance(TimeSpan.FromSeconds(4));
+        Assert.Equal(HealthStatus.Unhealthy, _poller.TimingOf(y.Id)!.Status);
+
+        hold.Release.SetResult();
+        await using PollSubscription ySubscription = await subscribing.WaitAsync(SafetyTimeout, Ct);
+        await PassAsync();
+        await PassAsync();
+        Assert.Equal(TimeSpan.Zero, _poller.TimingOf(y.Id)!.SinceLastRead);
+    }
+
     [Theory]
     [InlineData(-3600)]
     [InlineData(3600)]
