@@ -181,6 +181,11 @@ internal sealed class S7PlusDataSourceConnector : IDataSourceConnector
             return HealthCheckResult.Unhealthy($"Polling PLC '{Host}' stopped; reconnecting.");
         }
 
+        if (poller.IsConnectionDown)
+        {
+            return HealthCheckResult.Unhealthy($"Not connected to PLC '{Host}'; reconnecting.");
+        }
+
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(HealthCheckTimeout);
         bool running;

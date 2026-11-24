@@ -112,6 +112,12 @@ internal sealed class S7PlusPoller : IAsyncDisposable
         get { lock (_sync) return _brokenBy is not null; }
     }
 
+    /// <summary>
+    /// Whether the latest pass found the connection down; stays true until a pass reads successfully again, even if the
+    /// driver reconnected meanwhile.
+    /// </summary>
+    public bool IsConnectionDown => _connectionDown;
+
     /// <summary>Raised after each read pass, once its updates are written. For tests.</summary>
     internal event Action? PassCompleted;
 

@@ -220,6 +220,32 @@ public sealed class S7PlusDataSourceConnectorTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CheckHealth_ConnectionDownAfterGoodReads_NotConnected()
+    {
+        _plc.AddLeaf("DB.A", 1);
+        S7PlusDataSource source = Source("Press", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "DB.A");
+        await using IDataSourceConnector connector = _factory.Create(source);
+        await connector.ConnectAsync(Ct);
+        await using SharedLease observer = await ObservePassesAsync(source);
+        await using IAsyncEnumerator<DataPoint> points = connector.SubscribeAsync(Ct).GetAsyncEnumerator(Ct);
+        Assert.True(await points.MoveNextAsync().AsTask().WaitAsync(SafetyTimeout, Ct));
+        await PassAsync();
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await PassAsync();
+
+        _plc.IsConnected = false;
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await PassAsync();
+
+        HealthCheckResult health = await connector.CheckHealthAsync(Ct);
+
+        Assert.Equal(
+            (HealthStatus.Unhealthy, "Not connected to PLC 'plc.local'; reconnecting."),
+            (health.Status, health.Description)
+        );
+    }
+
+    [Fact]
     public async Task CheckHealth_UnknownPath_DegradedNamesIt()
     {
         _plc.AddLeaf("DB.A", 1);
