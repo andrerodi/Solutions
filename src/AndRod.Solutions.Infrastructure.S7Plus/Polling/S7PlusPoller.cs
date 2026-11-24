@@ -26,13 +26,19 @@ internal sealed record VariableUpdate(
 );
 
 /// <summary>How the reads of one data source keep up with its intervals; see <see cref="S7PlusPoller.TimingOf"/>.</summary>
+/// <param name="LastReadClasses">How each of the kept reads was classified, oldest first; a failed read is Late.</param>
 /// <param name="UnknownPaths">Variable paths the PLC has no symbol for.</param>
+/// <param name="BadLeaves">Leaves the PLC reported bad in the latest read (item error, unknown tag), with the reason.</param>
+/// <param name="LastReadFailure">Why the latest read of the source failed (e.g. "timeout"), or null if it did not.</param>
 internal sealed record SourceTiming(
     HealthStatus Status,
     IReadOnlyList<TimeSpan> LastRefreshPeriods,
+    IReadOnlyList<ReadClass> LastReadClasses,
     TimeSpan? LastPassDuration,
     int? TagCount,
-    IReadOnlyList<string> UnknownPaths
+    IReadOnlyList<string> UnknownPaths,
+    IReadOnlyList<string> BadLeaves,
+    string? LastReadFailure
 );
 
 /// <summary>
@@ -229,6 +235,8 @@ internal sealed class S7PlusPoller : IAsyncDisposable
     {
         ReadHealthTracker tracker;
         IReadOnlyList<string> unknownPaths;
+        IReadOnlyList<string> badLeaves;
+        string? failure;
 
         lock (_sync)
         {
@@ -239,11 +247,13 @@ internal sealed class S7PlusPoller : IAsyncDisposable
 
             tracker = group.Tracker;
             unknownPaths = group.UnknownPaths;
+            badLeaves = group.BadLeaves;
+            failure = group.LastReadFailure;
         }
 
         HealthStatus status = tracker.Status;
 
-        if (unknownPaths.Count > 0 && status > HealthStatus.Degraded)
+        if ((unknownPaths.Count > 0 || badLeaves.Count > 0) && status > HealthStatus.Degraded)
         {
             status = HealthStatus.Degraded;
         }
@@ -256,9 +266,12 @@ internal sealed class S7PlusPoller : IAsyncDisposable
         return new SourceTiming(
             status,
             tracker.LastRefreshPeriods,
+            tracker.LastReadClasses,
             tracker.LastPassDuration,
             tracker.LastTagCount,
-            unknownPaths
+            unknownPaths,
+            badLeaves,
+            failure
         );
     }
 
@@ -567,7 +580,7 @@ internal sealed class S7PlusPoller : IAsyncDisposable
                 }
                 else
                 {
-                    RecordRefresh(group, finished, passDuration, tagCount);
+                    RecordRead(group, pass.Variables, values, finished, passDuration, tagCount);
                 }
 
                 targets.Add((pass, [.. group.Subscribers]));
@@ -610,14 +623,62 @@ internal sealed class S7PlusPoller : IAsyncDisposable
         return true;
     }
 
-    /// <summary>Records the group's refresh period, unless this is its first read.</summary>
-    private void RecordRefresh(Group group, DateTimeOffset finished, TimeSpan passDuration, int tagCount)
+    /// <summary>
+    /// Judges the group's read from its leaves' outcomes. A read in which any leaf timed out or failed did not deliver
+    /// the values: it counts as late, and the group's last completed read stays the previous one. Otherwise the refresh
+    /// period is recorded, unless this is the group's first read. Leaves the PLC reports bad are kept for the health.
+    /// </summary>
+    private void RecordRead(
+        Group group,
+        ResolvedVariable[] variables,
+        IReadOnlyDictionary<string, LeafValue> values,
+        DateTimeOffset finished,
+        TimeSpan passDuration,
+        int tagCount
+    )
     {
+        string? failure = null;
+        List<string> badLeaves = [];
+
+        foreach (string leaf in variables.SelectMany(variable => variable.Leaves).Distinct(StringComparer.Ordinal))
+        {
+            LeafValue value = values.GetValueOrDefault(leaf) ?? NotRead;
+
+            if (value.IsSuccess)
+            {
+                continue;
+            }
+
+            if (value.IsReadFailure)
+            {
+                // A timeout names the problem best when chunks failed in different ways.
+                failure = failure is null || value.Status == "timeout" ? value.Status : failure;
+            }
+            else
+            {
+                badLeaves.Add($"{leaf} ({value.Status})");
+            }
+        }
+
+        group.BadLeaves = badLeaves;
+        group.LastReadFailure = failure;
+        string sourceId = group.Id.ToString();
+
+        if (failure is not null)
+        {
+            TimeSpan sinceRead = finished - (group.LastFinished ?? group.Created);
+
+            group.Tracker.Record(sinceRead, passDuration, tagCount, failed: true);
+            _metrics.RecordRefresh(sourceId, sinceRead, ReadClass.Late);
+            _metrics.RecordLateRead(sourceId);
+
+            return;
+        }
+
         if (group.LastFinished is { } previous)
         {
             TimeSpan refresh = finished - previous;
             ReadClass readClass = ReadHealthTracker.Classify(refresh, group.Poll, group.Max);
-            string sourceId = group.Id.ToString();
 
             group.Tracker.Record(refresh, passDuration, tagCount);
             _metrics.RecordRefresh(sourceId, refresh, readClass);
@@ -881,10 +942,19 @@ internal sealed class S7PlusPoller : IAsyncDisposable
 
         public IReadOnlyList<string> UnknownPaths { get; private set; } = [];
 
+        /// <summary>When the group was created.</summary>
+        public DateTimeOffset Created { get; } = nextDue;
+
         public DateTimeOffset NextDue { get; set; } = nextDue;
 
-        /// <summary>When the group's previous read finished; null before its first one.</summary>
+        /// <summary>When the group's previous completed read finished; null before its first one.</summary>
         public DateTimeOffset? LastFinished { get; set; }
+
+        /// <summary>Leaves the PLC reported bad in the latest read, with the reason.</summary>
+        public IReadOnlyList<string> BadLeaves { get; set; } = [];
+
+        /// <summary>Why the latest read failed (timeout, error), or null.</summary>
+        public string? LastReadFailure { get; set; }
 
         public List<Subscriber> Subscribers { get; } = [];
 

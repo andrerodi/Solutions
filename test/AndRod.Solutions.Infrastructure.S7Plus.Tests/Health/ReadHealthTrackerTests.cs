@@ -26,6 +26,19 @@ public class ReadHealthTrackerTests
         Assert.Equal(expected, ReadHealthTracker.Classify(TimeSpan.FromMilliseconds(ms), Poll, Max).ToString());
 
     [Fact]
+    public void FailedRead_CountsAsLateWhateverItsPeriod()
+    {
+        var t = New();
+        t.Record(TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(50), 10, failed: true);
+        Assert.Equal(HealthStatus.Degraded, t.Status);
+        Assert.Equal([ReadClass.Late], t.LastReadClasses);
+
+        t.Record(TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(50), 10, failed: true);
+        t.Record(TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(50), 10, failed: true);
+        Assert.Equal(HealthStatus.Unhealthy, t.Status);
+    }
+
+    [Fact]
     public void StartsHealthy() => Assert.Equal(HealthStatus.Healthy, New().Status);
 
     [Fact]

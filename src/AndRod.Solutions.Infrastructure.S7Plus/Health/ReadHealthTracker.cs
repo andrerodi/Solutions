@@ -16,6 +16,7 @@ internal sealed class ReadHealthTracker(TimeSpan poll, TimeSpan max)
 
     private readonly Lock _gate = new();
     private readonly Queue<TimeSpan> _periods = new();
+    private readonly Queue<ReadClass> _classes = new();
     private int _lateStreak;
     private int _notLateStreak;
     private int _onTimeStreak;
@@ -33,6 +34,12 @@ internal sealed class ReadHealthTracker(TimeSpan poll, TimeSpan max)
     public IReadOnlyList<TimeSpan> LastRefreshPeriods
     {
         get { lock (_gate) return _periods.ToArray(); }
+    }
+
+    /// <summary>How each of the kept reads was classified, oldest first; a failed read is Late.</summary>
+    public IReadOnlyList<ReadClass> LastReadClasses
+    {
+        get { lock (_gate) return _classes.ToArray(); }
     }
 
     public TimeSpan? LastPassDuration
@@ -55,14 +62,21 @@ internal sealed class ReadHealthTracker(TimeSpan poll, TimeSpan max)
         return refresh.Ticks * 3 <= poll.Ticks + max.Ticks * 2 ? ReadClass.OnTime : ReadClass.Near;
     }
 
-    public void Record(TimeSpan refreshPeriod, TimeSpan passDuration, int tagCount)
+    /// <param name="failed">
+    /// The read did not deliver the values (it timed out or failed): a late read, whatever its period.
+    /// </param>
+    public void Record(TimeSpan refreshPeriod, TimeSpan passDuration, int tagCount, bool failed = false)
     {
-        var c = Classify(refreshPeriod, poll, max);
+        var c = failed ? ReadClass.Late : Classify(refreshPeriod, poll, max);
         lock (_gate)
         {
             _periods.Enqueue(refreshPeriod);
+            _classes.Enqueue(c);
             while (_periods.Count > KeepPeriods)
+            {
                 _periods.Dequeue();
+                _classes.Dequeue();
+            }
             _lastPassDuration = passDuration;
             _lastTagCount = tagCount;
 

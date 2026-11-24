@@ -1,6 +1,7 @@
 using AndRod.Solutions.Base.Domain.ValueObjects;
 using AndRod.Solutions.Domain.DataPoints;
 using AndRod.Solutions.Domain.DataSources.S7Plus;
+using AndRod.Solutions.Infrastructure.S7Plus.Health;
 using AndRod.Solutions.Infrastructure.S7Plus.Plc;
 using AndRod.Solutions.Infrastructure.S7Plus.Polling;
 using AndRod.Solutions.Infrastructure.S7Plus.Values;
@@ -238,13 +239,92 @@ public sealed class S7PlusPollerTests : IAsyncLifetime
         VariableUpdate bad = Assert.Single(Drain(subscription));
         Assert.Equal(("DB.A", null, DataQuality.Bad), (bad.Variable.Path, bad.Value, bad.Quality));
         Assert.False(_poller.IsBroken);
-        Assert.NotEqual(HealthStatus.Unhealthy, _poller.TimingOf(source.Id)!.Status);
+        Assert.False(_poller.IsConnectionDown);
+        SourceTiming timing = _poller.TimingOf(source.Id)!;
+        Assert.Equal(HealthStatus.Degraded, timing.Status);
+        Assert.Equal(ReadClass.Late, timing.LastReadClasses[^1]);
+        Assert.Equal("timeout", timing.LastReadFailure);
 
         _plc.Values["DB.A"] = LeafValue.Ok(1);
         await AdvanceToPassAsync(TimeSpan.FromSeconds(1));
 
         VariableUpdate good = Assert.Single(Drain(subscription));
         Assert.Equal(("DB.A", (object?)1, DataQuality.Good), (good.Variable.Path, good.Value, good.Quality));
+        Assert.Null(_poller.TimingOf(source.Id)!.LastReadFailure);
+    }
+
+    [Fact]
+    public async Task Pass_TimesOutThreeTimes_UnhealthyButOtherValuesKeepComing()
+    {
+        _plc.AddLeaf("DB.A", 1);
+        _plc.AddLeaf("DB.B", 2);
+        await _poller.StartAsync(Ct);
+        S7PlusDataSource source = Source("Press", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "DB.A", "DB.B");
+        await using PollSubscription subscription = await _poller.SubscribeAsync(source, Ct);
+        await PassAsync();
+        Drain(subscription);
+
+        _plc.Values["DB.A"] = LeafValue.Bad("timeout");
+
+        for (int i = 0; i < 3; i++)
+        {
+            _plc.Values["DB.B"] = LeafValue.Ok(10 + i);
+            await AdvanceToPassAsync(TimeSpan.FromSeconds(1));
+            Assert.Contains(Drain(subscription), u => u.Variable.Path == "DB.B" && Equals(u.Value, 10 + i));
+        }
+
+        SourceTiming timing = _poller.TimingOf(source.Id)!;
+        Assert.Equal(HealthStatus.Unhealthy, timing.Status);
+        Assert.Equal([ReadClass.Late, ReadClass.Late, ReadClass.Late], timing.LastReadClasses);
+        Assert.False(_poller.IsConnectionDown);
+    }
+
+    [Fact]
+    public async Task Pass_TransientReadError_IsLateNotConnectionDown()
+    {
+        _plc.AddLeaf("DB.A", 1);
+        await _poller.StartAsync(Ct);
+        S7PlusDataSource source = Source("Press", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "DB.A");
+        await using PollSubscription subscription = await _poller.SubscribeAsync(source, Ct);
+        await PassAsync();
+        Drain(subscription);
+
+        _plc.Values["DB.A"] = LeafValue.Bad("error: socket reset");
+        await AdvanceToPassAsync(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(DataQuality.Bad, Assert.Single(Drain(subscription)).Quality);
+        SourceTiming timing = _poller.TimingOf(source.Id)!;
+        Assert.Equal(HealthStatus.Degraded, timing.Status);
+        Assert.Equal([ReadClass.Late], timing.LastReadClasses);
+        Assert.Equal("error: socket reset", timing.LastReadFailure);
+        Assert.False(_poller.IsConnectionDown);
+    }
+
+    [Fact]
+    public async Task Pass_ItemError_DegradedNamingTheLeafWhileItLasts()
+    {
+        _plc.AddLeaf("DB.A", 1);
+        _plc.AddLeaf("DB.B", 2);
+        await _poller.StartAsync(Ct);
+        S7PlusDataSource source = Source("Press", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "DB.A", "DB.B");
+        await using PollSubscription subscription = await _poller.SubscribeAsync(source, Ct);
+        await PassAsync();
+
+        _plc.Values["DB.A"] = LeafValue.Bad("0x8104");
+        await AdvanceToPassAsync(TimeSpan.FromSeconds(1));
+        await AdvanceToPassAsync(TimeSpan.FromSeconds(1));
+
+        SourceTiming timing = _poller.TimingOf(source.Id)!;
+        Assert.Equal(HealthStatus.Degraded, timing.Status);
+        Assert.Equal(["DB.A (0x8104)"], timing.BadLeaves);
+        Assert.Null(timing.LastReadFailure);
+
+        _plc.Values["DB.A"] = LeafValue.Ok(1);
+        await AdvanceToPassAsync(TimeSpan.FromSeconds(1));
+
+        timing = _poller.TimingOf(source.Id)!;
+        Assert.Empty(timing.BadLeaves);
+        Assert.Equal(HealthStatus.Healthy, timing.Status);
     }
 
     [Fact]

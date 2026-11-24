@@ -32,6 +32,9 @@ internal sealed class S7PlusDataSourceConnector : IDataSourceConnector
     /// <summary>The most nodes <see cref="BrowseAsync"/> returns.</summary>
     internal const int BROWSE_MAX_NODES = 100_000;
 
+    /// <summary>The most bad tags a health description names.</summary>
+    private const int MAX_NAMED_LEAVES = 10;
+
     private readonly S7PlusPollerPool _pool;
     private readonly S7PlusDataSource _source;
     private readonly TimeProvider _time;
@@ -414,6 +417,18 @@ internal sealed class S7PlusDataSourceConnector : IDataSourceConnector
             _ => "Connected; no values read yet.",
         };
 
+        if (timing.LastReadFailure is { } failure)
+        {
+            // A failed read counts as a late one; say why.
+            description = $"The latest read failed ({failure}). {description}";
+            data["lastReadFailure"] = failure;
+        }
+
+        if (timing.BadLeaves.Count > 0)
+        {
+            data["badTagCount"] = timing.BadLeaves.Count;
+        }
+
         return new HealthCheckResult(timing.Status, description, data: data);
     }
 
@@ -426,7 +441,17 @@ internal sealed class S7PlusDataSourceConnector : IDataSourceConnector
             parts.Add($"The PLC has no symbol for {string.Join(", ", timing.UnknownPaths)}.");
         }
 
-        ReadClass[] classes = [.. timing.LastRefreshPeriods.Select(period => ReadHealthTracker.Classify(period, poll, max))];
+        if (timing.BadLeaves.Count > 0)
+        {
+            parts.Add(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The PLC reports {timing.BadLeaves.Count:N0} tags as bad: {string.Join(", ", timing.BadLeaves.Take(MAX_NAMED_LEAVES))}{(timing.BadLeaves.Count > MAX_NAMED_LEAVES ? ", ..." : "")}."
+                )
+            );
+        }
+
+        IReadOnlyList<ReadClass> classes = timing.LastReadClasses;
         int late = classes.Count(c => c == ReadClass.Late);
         int near = classes.Count(c => c == ReadClass.Near);
 
@@ -435,7 +460,7 @@ internal sealed class S7PlusDataSourceConnector : IDataSourceConnector
             parts.Add(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Of the last {classes.Length} reads, {near} came near and {late} later than the max poll interval of {max.TotalSeconds:0.0} s."
+                    $"Of the last {classes.Count} reads, {near} came near and {late} later than the max poll interval of {max.TotalSeconds:0.0} s."
                 )
             );
         }

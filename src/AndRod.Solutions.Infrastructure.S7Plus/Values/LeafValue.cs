@@ -7,6 +7,13 @@ internal sealed record LeafValue(bool IsSuccess, object? Value, string Status)
 
     public static LeafValue Bad(string status) => new(false, null, status);
 
+    /// <summary>
+    /// The read itself failed (it timed out, errored or did not return the tag), as opposed to the PLC reporting the
+    /// tag bad (an item error, an unknown symbol): the value was not read at all.
+    /// </summary>
+    public bool IsReadFailure =>
+        !IsSuccess && (Status is "timeout" or "not read" || Status.StartsWith("error:", StringComparison.Ordinal));
+
     /// <summary>Whether two reads of the same tag are the same: same status and equal values, arrays element by element.</summary>
     public static bool AreEqual(LeafValue a, LeafValue b) =>
         a.IsSuccess == b.IsSuccess && a.Status == b.Status && ValuesEqual(a.Value, b.Value);

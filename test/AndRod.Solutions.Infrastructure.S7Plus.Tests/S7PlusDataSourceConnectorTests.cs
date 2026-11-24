@@ -220,6 +220,30 @@ public sealed class S7PlusDataSourceConnectorTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CheckHealth_TimedOutRead_DegradedSaysWhy()
+    {
+        _plc.AddLeaf("DB.A", 1);
+        S7PlusDataSource source = Source("Press", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "DB.A");
+        await using IDataSourceConnector connector = _factory.Create(source);
+        await connector.ConnectAsync(Ct);
+        await using SharedLease observer = await ObservePassesAsync(source);
+        await using IAsyncEnumerator<DataPoint> points = connector.SubscribeAsync(Ct).GetAsyncEnumerator(Ct);
+        Assert.True(await points.MoveNextAsync().AsTask().WaitAsync(SafetyTimeout, Ct));
+        await PassAsync();
+
+        _plc.Values["DB.A"] = AndRod.Solutions.Infrastructure.S7Plus.Values.LeafValue.Bad("timeout");
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await PassAsync();
+
+        HealthCheckResult health = await connector.CheckHealthAsync(Ct);
+
+        Assert.Equal(HealthStatus.Degraded, health.Status);
+        Assert.StartsWith("The latest read failed (timeout).", health.Description);
+        Assert.Contains("1 later than the max poll interval", health.Description);
+        Assert.Equal("timeout", health.Data["lastReadFailure"]);
+    }
+
+    [Fact]
     public async Task CheckHealth_ConnectionDownAfterGoodReads_NotConnected()
     {
         _plc.AddLeaf("DB.A", 1);
