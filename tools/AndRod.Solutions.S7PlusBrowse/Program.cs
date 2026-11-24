@@ -70,10 +70,12 @@ LogLevel logLevel = Enum.TryParse(
 )
     ? parsedLevel
     : LogLevel.Warning;
+
 // Overlapping requests on one connection (driver ReadPipelineDepth, 1-16).
 int pipelineDepth = int.TryParse(Environment.GetEnvironmentVariable("S7_PIPELINE"), out int depth)
     ? Math.Clamp(depth, 1, 16)
     : 1;
+
 // Connections that read chunks in parallel; each takes a connection resource of the PLC.
 int readerCount = int.TryParse(Environment.GetEnvironmentVariable("S7_READERS"), out int readers)
     ? Math.Clamp(readers, 1, 8)
@@ -98,6 +100,7 @@ S7CommPlusClientOptions CreateOptions() =>
 
 S7CommPlusClientOptions options = CreateOptions();
 await using S7CommPlusClient client = new(options);
+
 // The extra connections for S7_READERS > 1, opened on the first read.
 List<S7CommPlusClient> extraReaders = [];
 
@@ -119,17 +122,24 @@ catch (Exception exception)
 await ShowCpuInfoAsync();
 
 S7CommPlusSymbolBrowser browser = new(client);
+
 // Selected tags by symbol path, in the order they were selected.
 List<S7CommPlusBrowseNode> selection = [];
+
 // The open nodes from the data block list down; empty at the top.
 Stack<S7CommPlusBrowseNode> open = new();
+
 // Browsed children per symbol path ("" for the data block list), so going up does not ask the PLC again.
 Dictionary<string, IReadOnlyList<S7CommPlusBrowseNode>> children = [];
 
 if (args.Length > 1)
 {
     return args[1] == "--watch"
-        ? await RunScriptedAsync(args[1], args[3..], args[2] == "auto" ? null : TimeSpan.FromMilliseconds(int.Parse(args[2])))
+        ? await RunScriptedAsync(
+            args[1],
+            args[3..],
+            args[2] == "auto" ? null : TimeSpan.FromMilliseconds(int.Parse(args[2]))
+        )
         : await RunScriptedAsync(args[1], args[2..], null);
 }
 
@@ -210,9 +220,8 @@ async Task<IReadOnlyList<S7CommPlusBrowseNode>?> ChildrenAsync(S7CommPlusBrowseN
         DateTimeOffset started = DateTimeOffset.UtcNow;
         IReadOnlyList<S7CommPlusBrowseNode> browsed = await AnsiConsole
             .Status()
-            .StartAsync(
-                node is null ? "Browsing the data blocks..." : $"Browsing {node.Name}...",
-                _ => BrowseCachedAsync(node)
+            .StartAsync(node is null ? "Browsing the data blocks..." : $"Browsing {node.Name}...", _ =>
+                BrowseCachedAsync(node)
             );
 
         AnsiConsole.MarkupLine(
@@ -266,7 +275,11 @@ async Task<int> RunScriptedAsync(string command, string[] paths, TimeSpan? watch
 
             foreach (S7CommPlusBrowseNode child in level)
             {
-                string kind = IsLeaf(child) ? "leaf" : child.IsArray ? "array" : child.IsStructure ? "structure" : "block";
+                string kind =
+                    IsLeaf(child) ? "leaf"
+                    : child.IsArray ? "array"
+                    : child.IsStructure ? "structure"
+                    : "block";
                 table.AddRow(
                     Markup.Escape(child.Name ?? "-"),
                     Markup.Escape(child.NativeTypeName ?? "-"),
@@ -323,8 +336,10 @@ async Task<S7CommPlusBrowseNode?> FindNodeAsync(string path)
 
             if (
                 node.HasChildren
-                && (path.StartsWith(node.SymbolPath + ".", StringComparison.Ordinal)
-                    || path.StartsWith(node.SymbolPath + "[", StringComparison.Ordinal))
+                && (
+                    path.StartsWith(node.SymbolPath + ".", StringComparison.Ordinal)
+                    || path.StartsWith(node.SymbolPath + "[", StringComparison.Ordinal)
+                )
             )
             {
                 next = node;
@@ -392,9 +407,10 @@ async Task ShowCpuInfoAsync()
 
 string Title()
 {
-    string path = open.Count == 0
-        ? "Data blocks"
-        : "Data blocks / " + string.Join(" / ", open.Reverse().Select(node => node.Name));
+    string path =
+        open.Count == 0
+            ? "Data blocks"
+            : "Data blocks / " + string.Join(" / ", open.Reverse().Select(node => node.Name));
 
     return $"[bold]{Markup.Escape(path)}[/]  [grey]({selection.Count} selected; type to search)[/]";
 }
@@ -507,14 +523,11 @@ async Task ReadSelectionAsync()
         // As a connector would: collect the leaves once, resolve all their symbols in one go, then read in chunks.
         (prepared, read) = await AnsiConsole
             .Status()
-            .StartAsync(
-                "Reading...",
-                async status =>
-                {
-                    PreparedSelection p = await PrepareAsync(message => status.Status(message));
-                    return (p, await ReadPreparedAsync(p, message => status.Status(message)));
-                }
-            );
+            .StartAsync("Reading...", async status =>
+            {
+                PreparedSelection p = await PrepareAsync(message => status.Status(message));
+                return (p, await ReadPreparedAsync(p, message => status.Status(message)));
+            });
     }
     catch (Exception exception)
     {
@@ -604,14 +617,11 @@ async Task WatchSelectionAsync(TimeSpan? interval)
     {
         (prepared, first) = await AnsiConsole
             .Status()
-            .StartAsync(
-                "Preparing...",
-                async status =>
-                {
-                    PreparedSelection p = await PrepareAsync(message => status.Status(message));
-                    return (p, await ReadPreparedAsync(p, message => status.Status(message)));
-                }
-            );
+            .StartAsync("Preparing...", async status =>
+            {
+                PreparedSelection p = await PrepareAsync(message => status.Status(message));
+                return (p, await ReadPreparedAsync(p, message => status.Status(message)));
+            });
     }
     catch (Exception exception)
     {
@@ -683,8 +693,12 @@ async Task WatchSelectionAsync(TimeSpan? interval)
     Dictionary<string, LeafValue> previous = first.Values;
     ReportChanges(prepared, previous: null, current: previous, DateTimeOffset.Now);
 
-    int cycles = 1, overruns = 0, failures = 0, reported = selection.Count;
-    TimeSpan total = first.Duration, longest = first.Duration;
+    int cycles = 1,
+        overruns = 0,
+        failures = 0,
+        reported = selection.Count;
+    TimeSpan total = first.Duration,
+        longest = first.Duration;
     long due = Stopwatch.GetTimestamp();
 
     try
@@ -725,7 +739,9 @@ async Task WatchSelectionAsync(TimeSpan? interval)
             {
                 // The driver reconnects by itself; keep polling.
                 failures++;
-                AnsiConsole.MarkupLine($"[red]{DateTimeOffset.Now:HH:mm:ss.fff} read failed:[/] {Markup.Escape(Describe(exception))}");
+                AnsiConsole.MarkupLine(
+                    $"[red]{DateTimeOffset.Now:HH:mm:ss.fff} read failed:[/] {Markup.Escape(Describe(exception))}"
+                );
                 continue;
             }
 
@@ -783,7 +799,11 @@ int ReportChanges(
         {
             AnsiConsole.MarkupLine(
                 $"[grey]{time}[/] [blue]{Markup.Escape(node.SymbolPath)}[/] = {Markup.Escape(Show(current[node.SymbolPath]))}"
-                    + (previous is null ? " [grey](initial)[/]" : $" [grey](was {Markup.Escape(Show(previous[node.SymbolPath]))})[/]")
+                    + (
+                        previous is null
+                            ? " [grey](initial)[/]"
+                            : $" [grey](was {Markup.Escape(Show(previous[node.SymbolPath]))})[/]"
+                    )
             );
             continue;
         }
@@ -791,9 +811,11 @@ int ReportChanges(
         int failed = leaves.Count(leaf => !current[leaf.SymbolPath].IsSuccess);
         AnsiConsole.MarkupLine(
             $"[grey]{time}[/] [blue]{Markup.Escape(node.SymbolPath)}[/] "
-                + (previous is null
-                    ? $"[grey](initial, {leaves.Count} members{(failed > 0 ? $", [red]{failed} failed[/]" : "")})[/]"
-                    : $"[grey]({changed.Count} of {leaves.Count} members changed)[/]")
+                + (
+                    previous is null
+                        ? $"[grey](initial, {leaves.Count} members{(failed > 0 ? $", [red]{failed} failed[/]" : "")})[/]"
+                        : $"[grey]({changed.Count} of {leaves.Count} members changed)[/]"
+                )
         );
 
         // The initial value of a structure is the whole read; only its first members are listed.
@@ -863,20 +885,22 @@ async Task<ReadOutcome> ReadPreparedAsync(PreparedSelection prepared, Action<str
 
     // Each connection takes the next chunk until none is left.
     await Task.WhenAll(
-        new[] { client }.Concat(extraReaders).Select(async reader =>
-        {
-            while (chunks.TryDequeue(out PlcTag[]? chunk))
+        new[] { client }
+            .Concat(extraReaders)
+            .Select(async reader =>
             {
-                S7CommPlusBatchResult<S7CommPlusTagReadResult> result = await reader.ReadAsync(chunk);
-
-                foreach (S7CommPlusTagReadResult item in result.Items)
+                while (chunks.TryDequeue(out PlcTag[]? chunk))
                 {
-                    byTag[item.Tag] = item;
-                }
+                    S7CommPlusBatchResult<S7CommPlusTagReadResult> result = await reader.ReadAsync(chunk);
 
-                report?.Invoke($"Reading {Interlocked.Add(ref done, chunk.Length)} of {tags.Count} tags...");
-            }
-        })
+                    foreach (S7CommPlusTagReadResult item in result.Items)
+                    {
+                        byTag[item.Tag] = item;
+                    }
+
+                    report?.Invoke($"Reading {Interlocked.Add(ref done, chunk.Length)} of {tags.Count} tags...");
+                }
+            })
     );
 
     TimeSpan duration = Stopwatch.GetElapsedTime(started);
@@ -885,7 +909,8 @@ async Task<ReadOutcome> ReadPreparedAsync(PreparedSelection prepared, Action<str
     foreach (string symbol in prepared.Symbols)
     {
         // The tag objects are reused every cycle, so the value is copied out (see LeafValue.Snapshot).
-        values[symbol] = !tags.TryGetValue(symbol, out PlcTag? tag) ? LeafValue.NotResolved
+        values[symbol] =
+            !tags.TryGetValue(symbol, out PlcTag? tag) ? LeafValue.NotResolved
             : !byTag.TryGetValue(tag, out S7CommPlusTagReadResult read) ? LeafValue.NotRead
             : read.IsSuccess ? new LeafValue(true, LeafValue.Snapshot(tag.GetValue()), "ok")
             : new LeafValue(false, null, $"0x{read.ItemError:X}");
@@ -957,8 +982,7 @@ static string Describe(Exception exception) =>
         S7CommPlusException s7 =>
             $"{s7.GetType().Name} in {s7.Operation} (code {s7.ErrorCode}, transient: {s7.IsTransient}): {s7.Message}",
         _ => $"{exception.GetType().Name}: {exception.Message}",
-    }
-    + (exception.InnerException is { } inner ? $" -> {inner.GetType().Name}: {inner.Message}" : string.Empty);
+    } + (exception.InnerException is { } inner ? $" -> {inner.GetType().Name}: {inner.Message}" : string.Empty);
 
 static string Format(object? value) =>
     value switch

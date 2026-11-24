@@ -27,7 +27,9 @@ public class OpcUaValueConverterBenchmarks
         _messageContext = ServiceMessageContext.CreateEmpty(DefaultTelemetry.Create(_ => { }));
         _scalar = new Variant(73.4);
         _customStructure = new Variant(new ExtensionObject(Machine()));
-        _customStructureArray = Variant.From(Enumerable.Range(0, 10).Select(_ => new ExtensionObject(Machine())).ToArray());
+        _customStructureArray = Variant.From(
+            Enumerable.Range(0, 10).Select(_ => new ExtensionObject(Machine())).ToArray()
+        );
         _standardStructure = new Variant(new ExtensionObject(new Opc.Ua.Range(100, 0)));
     }
 
@@ -39,7 +41,8 @@ public class OpcUaValueConverterBenchmarks
     public object? CustomStructure() => OpcUaValueConverter.ToPlainValue(_customStructure, _messageContext);
 
     [Benchmark]
-    public object? CustomStructureArrayOf10() => OpcUaValueConverter.ToPlainValue(_customStructureArray, _messageContext);
+    public object? CustomStructureArrayOf10() =>
+        OpcUaValueConverter.ToPlainValue(_customStructureArray, _messageContext);
 
     [Benchmark]
     public object? StandardStructure() => OpcUaValueConverter.ToPlainValue(_standardStructure, _messageContext);

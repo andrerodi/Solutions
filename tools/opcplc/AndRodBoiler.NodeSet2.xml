@@ -14,9 +14,11 @@
 
   Values are not simulated: they keep their initial value until a client writes to them.
 -->
-<UANodeSet xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd"
-           xmlns:uax="http://opcfoundation.org/UA/2008/02/Types.xsd"
-           LastModified="2026-11-19T00:00:00Z">
+<UANodeSet
+  xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd"
+  xmlns:uax="http://opcfoundation.org/UA/2008/02/Types.xsd"
+  LastModified="2026-11-19T00:00:00Z"
+>
   <NamespaceUris>
     <Uri>http://microsoft.com/Opc/OpcPlc/</Uri>
   </NamespaceUris>
@@ -54,7 +56,14 @@
     </Definition>
   </UADataType>
 
-  <UAVariable NodeId="ns=1;s=AndRod.HeaterStateEnumeration.EnumStrings" BrowseName="EnumStrings" ParentNodeId="ns=1;s=AndRod.HeaterStateEnumeration" DataType="LocalizedText" ValueRank="1" ArrayDimensions="0">
+  <UAVariable
+    NodeId="ns=1;s=AndRod.HeaterStateEnumeration.EnumStrings"
+    BrowseName="EnumStrings"
+    ParentNodeId="ns=1;s=AndRod.HeaterStateEnumeration"
+    DataType="LocalizedText"
+    ValueRank="1"
+    ArrayDimensions="0"
+  >
     <DisplayName>EnumStrings</DisplayName>
     <References>
       <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
@@ -62,8 +71,12 @@
     </References>
     <Value>
       <uax:ListOfLocalizedText>
-        <uax:LocalizedText><uax:Text>Off</uax:Text></uax:LocalizedText>
-        <uax:LocalizedText><uax:Text>On</uax:Text></uax:LocalizedText>
+        <uax:LocalizedText>
+          <uax:Text>Off</uax:Text>
+        </uax:LocalizedText>
+        <uax:LocalizedText>
+          <uax:Text>On</uax:Text>
+        </uax:LocalizedText>
       </uax:ListOfLocalizedText>
     </Value>
   </UAVariable>
@@ -101,21 +114,33 @@
 
   <!-- Encodings: clients look these up to decode the structures. -->
 
-  <UAObject NodeId="ns=1;s=AndRod.BoilerTemperatureDataType.DefaultBinary" BrowseName="Default Binary" SymbolicName="DefaultBinary">
+  <UAObject
+    NodeId="ns=1;s=AndRod.BoilerTemperatureDataType.DefaultBinary"
+    BrowseName="Default Binary"
+    SymbolicName="DefaultBinary"
+  >
     <DisplayName>Default Binary</DisplayName>
     <References>
       <Reference ReferenceType="HasEncoding" IsForward="false">ns=1;s=AndRod.BoilerTemperatureDataType</Reference>
       <Reference ReferenceType="HasTypeDefinition">i=76</Reference>
     </References>
   </UAObject>
-  <UAObject NodeId="ns=1;s=AndRod.BoilerTemperatureDataType.DefaultXml" BrowseName="Default XML" SymbolicName="DefaultXml">
+  <UAObject
+    NodeId="ns=1;s=AndRod.BoilerTemperatureDataType.DefaultXml"
+    BrowseName="Default XML"
+    SymbolicName="DefaultXml"
+  >
     <DisplayName>Default XML</DisplayName>
     <References>
       <Reference ReferenceType="HasEncoding" IsForward="false">ns=1;s=AndRod.BoilerTemperatureDataType</Reference>
       <Reference ReferenceType="HasTypeDefinition">i=76</Reference>
     </References>
   </UAObject>
-  <UAObject NodeId="ns=1;s=AndRod.BoilerTemperatureDataType.DefaultJson" BrowseName="Default JSON" SymbolicName="DefaultJson">
+  <UAObject
+    NodeId="ns=1;s=AndRod.BoilerTemperatureDataType.DefaultJson"
+    BrowseName="Default JSON"
+    SymbolicName="DefaultJson"
+  >
     <DisplayName>Default JSON</DisplayName>
     <References>
       <Reference ReferenceType="HasEncoding" IsForward="false">ns=1;s=AndRod.BoilerTemperatureDataType</Reference>
@@ -123,7 +148,11 @@
     </References>
   </UAObject>
 
-  <UAObject NodeId="ns=1;s=AndRod.BoilerDataType.DefaultBinary" BrowseName="Default Binary" SymbolicName="DefaultBinary">
+  <UAObject
+    NodeId="ns=1;s=AndRod.BoilerDataType.DefaultBinary"
+    BrowseName="Default Binary"
+    SymbolicName="DefaultBinary"
+  >
     <DisplayName>Default Binary</DisplayName>
     <References>
       <Reference ReferenceType="HasEncoding" IsForward="false">ns=1;s=AndRod.BoilerDataType</Reference>
@@ -160,7 +189,14 @@
     </References>
   </UAObject>
 
-  <UAVariable NodeId="ns=1;s=AndRod.Boiler.BoilerStatus" BrowseName="1:BoilerStatus" ParentNodeId="ns=1;s=AndRod.Boiler" DataType="ns=1;s=AndRod.BoilerDataType" AccessLevel="3" UserAccessLevel="3">
+  <UAVariable
+    NodeId="ns=1;s=AndRod.Boiler.BoilerStatus"
+    BrowseName="1:BoilerStatus"
+    ParentNodeId="ns=1;s=AndRod.Boiler"
+    DataType="ns=1;s=AndRod.BoilerDataType"
+    AccessLevel="3"
+    UserAccessLevel="3"
+  >
     <DisplayName>BoilerStatus</DisplayName>
     <Description>The whole status as one structured value.</Description>
     <References>
@@ -168,7 +204,9 @@
     </References>
     <Value>
       <uax:ExtensionObject>
-        <uax:TypeId><uax:Identifier>ns=1;s=AndRod.BoilerDataType.DefaultXml</uax:Identifier></uax:TypeId>
+        <uax:TypeId>
+          <uax:Identifier>ns=1;s=AndRod.BoilerDataType.DefaultXml</uax:Identifier>
+        </uax:TypeId>
         <uax:Body>
           <BoilerDataType xmlns="http://microsoft.com/Opc/OpcPlc/">
             <Temperature>
@@ -183,7 +221,14 @@
     </Value>
   </UAVariable>
 
-  <UAVariable NodeId="ns=1;s=AndRod.Boiler.Temperature" BrowseName="1:Temperature" ParentNodeId="ns=1;s=AndRod.Boiler" DataType="ns=1;s=AndRod.BoilerTemperatureDataType" AccessLevel="3" UserAccessLevel="3">
+  <UAVariable
+    NodeId="ns=1;s=AndRod.Boiler.Temperature"
+    BrowseName="1:Temperature"
+    ParentNodeId="ns=1;s=AndRod.Boiler"
+    DataType="ns=1;s=AndRod.BoilerTemperatureDataType"
+    AccessLevel="3"
+    UserAccessLevel="3"
+  >
     <DisplayName>Temperature</DisplayName>
     <Description>Top and bottom temperature as one structured value.</Description>
     <References>
@@ -191,7 +236,9 @@
     </References>
     <Value>
       <uax:ExtensionObject>
-        <uax:TypeId><uax:Identifier>ns=1;s=AndRod.BoilerTemperatureDataType.DefaultXml</uax:Identifier></uax:TypeId>
+        <uax:TypeId>
+          <uax:Identifier>ns=1;s=AndRod.BoilerTemperatureDataType.DefaultXml</uax:Identifier>
+        </uax:TypeId>
         <uax:Body>
           <BoilerTemperatureDataType xmlns="http://microsoft.com/Opc/OpcPlc/">
             <Top>60</Top>
@@ -202,7 +249,14 @@
     </Value>
   </UAVariable>
 
-  <UAVariable NodeId="ns=1;s=AndRod.Boiler.HeaterState" BrowseName="1:HeaterState" ParentNodeId="ns=1;s=AndRod.Boiler" DataType="ns=1;s=AndRod.HeaterStateEnumeration" AccessLevel="3" UserAccessLevel="3">
+  <UAVariable
+    NodeId="ns=1;s=AndRod.Boiler.HeaterState"
+    BrowseName="1:HeaterState"
+    ParentNodeId="ns=1;s=AndRod.Boiler"
+    DataType="ns=1;s=AndRod.HeaterStateEnumeration"
+    AccessLevel="3"
+    UserAccessLevel="3"
+  >
     <DisplayName>HeaterState</DisplayName>
     <References>
       <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
@@ -212,7 +266,14 @@
     </Value>
   </UAVariable>
 
-  <UAVariable NodeId="ns=1;s=AndRod.Boiler.Pressure" BrowseName="1:Pressure" ParentNodeId="ns=1;s=AndRod.Boiler" DataType="Double" AccessLevel="3" UserAccessLevel="3">
+  <UAVariable
+    NodeId="ns=1;s=AndRod.Boiler.Pressure"
+    BrowseName="1:Pressure"
+    ParentNodeId="ns=1;s=AndRod.Boiler"
+    DataType="Double"
+    AccessLevel="3"
+    UserAccessLevel="3"
+  >
     <DisplayName>Pressure</DisplayName>
     <Description>Pressure in Pa.</Description>
     <References>

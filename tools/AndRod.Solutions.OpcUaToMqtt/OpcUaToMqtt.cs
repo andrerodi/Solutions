@@ -49,14 +49,10 @@ string topic = Env("MQTT_TOPIC") ?? "androd/{path}";
 string userName = Env("OPCUA_USER") ?? "anonymous";
 string password = Env("OPCUA_PASSWORD") ?? string.Empty;
 string securityPolicy = Env("OPCUA_SECURITY") ?? "None";
-LogLevel logLevel = Enum.TryParse(Env("LOGLEVEL"), ignoreCase: true, out LogLevel level)
-    ? level
-    : LogLevel.Warning;
+LogLevel logLevel = Enum.TryParse(Env("LOGLEVEL"), ignoreCase: true, out LogLevel level) ? level : LogLevel.Warning;
 
 await using ServiceProvider services = new ServiceCollection()
-    .AddLogging(logging =>
-        logging.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(logLevel)
-    )
+    .AddLogging(logging => logging.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(logLevel))
     .AddOpcUaInfrastructure(options =>
     {
         // Keep the client certificate next to the tool instead of the default location.
@@ -121,9 +117,7 @@ if (!opcConnected.IsSuccess)
     return 2;
 }
 
-Console.WriteLine(
-    $"Forwarding {args.Length - 2} node(s) to {broker} topic '{topic}'. Press Ctrl+C to stop."
-);
+Console.WriteLine($"Forwarding {args.Length - 2} node(s) to {broker} topic '{topic}'. Press Ctrl+C to stop.");
 
 // NaN/Infinity are common for bad sensor readings; the default options would throw on them.
 System.Text.Json.JsonSerializerOptions consoleJson = new()
@@ -138,11 +132,7 @@ try
         var published = await publisher.PublishAsync([point], stop.Token);
         Console.WriteLine(
             $"{point.ReceivedTimestamp.ToLocalTime():HH:mm:ss.fff}  {point.Path, -30} = {System.Text.Json.JsonSerializer.Serialize(point.Value, consoleJson), -20} "
-                + (
-                    published.IsSuccess
-                        ? "-> published"
-                        : $"!! {string.Join("; ", published.Errors)}"
-                )
+                + (published.IsSuccess ? "-> published" : $"!! {string.Join("; ", published.Errors)}")
         );
     }
 
@@ -162,8 +152,7 @@ await connector.DisconnectAsync();
 await publisher.DisconnectAsync();
 return 0;
 
-static string? Env(string name) =>
-    Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : null;
+static string? Env(string name) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : null;
 
 // Splits "androd/{sourceId}/{path}" into one MqttTopicLevel per '/'-separated level.
 static IEnumerable<MqttTopicLevel> ParseTopicLevels(string topic) =>

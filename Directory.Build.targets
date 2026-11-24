@@ -1,5 +1,4 @@
 <Project>
-
   <!--
     S7CommPlusDriver is LGPL-3.0-or-later and must ship as a separate, replaceable DLL (see THIRD-PARTY-NOTICES.md):
     an application that references the S7comm-Plus connector may not be published as a single file, trimmed or
@@ -7,12 +6,13 @@
   -->
   <Target Name="GuardS7CommPlusDriverPackaging" BeforeTargets="BeforeBuild;PrepareForPublish">
     <PropertyGroup>
-      <_ReferencesS7PlusConnector Condition="'%(ProjectReference.Filename)' == 'AndRod.Solutions.Infrastructure.S7Plus'">true</_ReferencesS7PlusConnector>
+      <_ReferencesS7PlusConnector Condition="'%(ProjectReference.Filename)' == 'AndRod.Solutions.Infrastructure.S7Plus'"
+        >true</_ReferencesS7PlusConnector>
     </PropertyGroup>
 
     <Error
       Condition="'$(_ReferencesS7PlusConnector)' == 'true' and ('$(PublishSingleFile)' == 'true' or '$(PublishTrimmed)' == 'true' or '$(PublishAot)' == 'true')"
-      Text="$(MSBuildProjectName) references the S7comm-Plus connector, whose S7CommPlusDriver (LGPL-3.0-or-later) must stay a separate, replaceable DLL: PublishSingleFile, PublishTrimmed and PublishAot must not be enabled." />
+      Text="$(MSBuildProjectName) references the S7comm-Plus connector, whose S7CommPlusDriver (LGPL-3.0-or-later) must stay a separate, replaceable DLL: PublishSingleFile, PublishTrimmed and PublishAot must not be enabled."
+    />
   </Target>
-
 </Project>

@@ -27,12 +27,9 @@ if (args.Length < 2 || !Uri.TryCreate(args[0], UriKind.Absolute, out Uri? endpoi
     return 1;
 }
 
-string userName = Environment.GetEnvironmentVariable("OPCUA_USER") is { Length: > 0 } user
-    ? user
-    : "anonymous";
+string userName = Environment.GetEnvironmentVariable("OPCUA_USER") is { Length: > 0 } user ? user : "anonymous";
 string password = Environment.GetEnvironmentVariable("OPCUA_PASSWORD") ?? string.Empty;
-string securityPolicy = Environment.GetEnvironmentVariable("OPCUA_SECURITY")
-    is { Length: > 0 } policy
+string securityPolicy = Environment.GetEnvironmentVariable("OPCUA_SECURITY") is { Length: > 0 } policy
     ? policy
     : "None";
 LogLevel logLevel = Enum.TryParse(
@@ -44,9 +41,7 @@ LogLevel logLevel = Enum.TryParse(
     : LogLevel.Warning;
 
 await using ServiceProvider services = new ServiceCollection()
-    .AddLogging(logging =>
-        logging.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(logLevel)
-    )
+    .AddLogging(logging => logging.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(logLevel))
     .AddOpcUaInfrastructure(options =>
     {
         // Keep the client certificate next to the tool instead of the default location.
@@ -90,9 +85,7 @@ Console.WriteLine(
 var connected = await connector.ConnectAsync(stop.Token);
 if (!connected.IsSuccess)
 {
-    Console.Error.WriteLine(
-        $"Connect failed: {connected.Status} {string.Join("; ", connected.Errors)}"
-    );
+    Console.Error.WriteLine($"Connect failed: {connected.Status} {string.Join("; ", connected.Errors)}");
     return 2;
 }
 

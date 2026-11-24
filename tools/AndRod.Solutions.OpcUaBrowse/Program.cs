@@ -35,9 +35,7 @@ if (args.Length != 1 || !Uri.TryCreate(args[0], UriKind.Absolute, out Uri? endpo
     return 1;
 }
 
-string userName = Environment.GetEnvironmentVariable("OPCUA_USER") is { Length: > 0 } user
-    ? user
-    : "anonymous";
+string userName = Environment.GetEnvironmentVariable("OPCUA_USER") is { Length: > 0 } user ? user : "anonymous";
 string password = Environment.GetEnvironmentVariable("OPCUA_PASSWORD") ?? string.Empty;
 string securityPolicy = Environment.GetEnvironmentVariable("OPCUA_SECURITY") is { Length: > 0 } policy
     ? policy
@@ -69,9 +67,7 @@ OpcUaDataSourceConfiguration configuration = OpcUaDataSourceConfiguration.Create
 );
 
 // Browsing needs no variables; the connectors of all sources share the one session to the server.
-await using IDataSourceConnector browser = CreateConnector(
-    OpcUaDataSource.Create("Console browser", configuration)
-);
+await using IDataSourceConnector browser = CreateConnector(OpcUaDataSource.Create("Console browser", configuration));
 
 AnsiConsole.MarkupLine(
     $"Connecting to [blue]{Markup.Escape(endpoint.ToString())}[/] (security: {Markup.Escape(securityPolicy)}, "
@@ -95,6 +91,7 @@ if (browsed is null)
 
 // Selected paths, in the order they were selected.
 List<DataSourceNode> selection = [];
+
 // The open nodes from the root down; empty at the root.
 Stack<DataSourceNode> open = new();
 
@@ -178,9 +175,8 @@ async Task<DataSourceBrowseResult?> BrowseAsync()
 
 string Title()
 {
-    string path = open.Count == 0
-        ? "Objects"
-        : "Objects / " + string.Join(" / ", open.Reverse().Select(node => node.Name));
+    string path =
+        open.Count == 0 ? "Objects" : "Objects / " + string.Join(" / ", open.Reverse().Select(node => node.Name));
 
     return $"[bold]{Markup.Escape(path)}[/]  [grey]({selection.Count} selected; type to search)[/]";
 }
@@ -206,7 +202,8 @@ IEnumerable<MenuItem> MainMenu(DataSourceNode? current, IReadOnlyList<DataSource
     foreach (DataSourceNode child in children)
     {
         // A node with children opens; a leaf is selected (or shows its details if it cannot be).
-        MenuAction action = child.Children.Count > 0 ? MenuAction.Open
+        MenuAction action =
+            child.Children.Count > 0 ? MenuAction.Open
             : child.IsSelectable ? MenuAction.ToggleSelection
             : MenuAction.Details;
 
@@ -246,7 +243,10 @@ void ShowDetails(DataSourceNode node)
     Grid grid = new Grid().AddColumn(new GridColumn().NoWrap()).AddColumn();
     grid.AddRow("[grey]Name[/]", Markup.Escape(node.Name));
     grid.AddRow("[grey]Path[/]", Markup.Escape(node.Path));
-    grid.AddRow("[grey]Path length[/]", node.Path.Length > 200 ? $"[red]{node.Path.Length} (over 200)[/]" : node.Path.Length.ToString());
+    grid.AddRow(
+        "[grey]Path length[/]",
+        node.Path.Length > 200 ? $"[red]{node.Path.Length} (over 200)[/]" : node.Path.Length.ToString()
+    );
     grid.AddRow("[grey]Kind[/]", node.Kind.ToString());
     grid.AddRow("[grey]Data type[/]", Markup.Escape(node.DataType ?? "-"));
     grid.AddRow("[grey]Selectable[/]", node.IsSelectable ? "yes" : "[red]no[/]");
@@ -296,17 +296,14 @@ async Task ReadSelectionAsync()
     await using IDataSourceConnector reader = CreateConnector(source);
     Result<IReadOnlyList<DataPoint>> result = await AnsiConsole
         .Status()
-        .StartAsync(
-            "Reading...",
-            async _ =>
-            {
-                Result readerConnected = await reader.ConnectAsync();
+        .StartAsync("Reading...", async _ =>
+        {
+            Result readerConnected = await reader.ConnectAsync();
 
-                return readerConnected.IsSuccess
-                    ? await reader.ReadAsync()
-                    : Result<IReadOnlyList<DataPoint>>.Unavailable([.. readerConnected.Errors]);
-            }
-        );
+            return readerConnected.IsSuccess
+                ? await reader.ReadAsync()
+                : Result<IReadOnlyList<DataPoint>>.Unavailable([.. readerConnected.Errors]);
+        });
 
     if (!result.IsSuccess)
     {
@@ -338,8 +335,7 @@ async Task ReadSelectionAsync()
 
 static int CountNodes(IReadOnlyList<DataSourceNode> nodes) => nodes.Sum(node => 1 + CountNodes(node.Children));
 
-static string Describe(IResult result) =>
-    $"{result.Status} {string.Join("; ", result.Errors)}";
+static string Describe(IResult result) => $"{result.Status} {string.Join("; ", result.Errors)}";
 
 static string Format(object? value) =>
     value switch
