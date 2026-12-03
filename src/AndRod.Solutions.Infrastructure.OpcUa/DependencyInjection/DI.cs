@@ -17,11 +17,21 @@ public static class DI
     /// Overrides the OPC UA application settings, e.g. <see cref="OpcUaClientOptions.PkiRoot"/> or
     /// <see cref="OpcUaClientOptions.AutoAcceptUntrustedCertificates"/>.
     /// </param>
+    /// <param name="configureConnector">
+    /// Overrides the connector settings, e.g. <see cref="OpcUaConnectorOptions.LoginRetryDelay"/>.
+    /// </param>
     public static IServiceCollection AddOpcUaInfrastructure(
         this IServiceCollection services,
-        Action<OpcUaClientOptions>? configureClient = null
+        Action<OpcUaClientOptions>? configureClient = null,
+        Action<OpcUaConnectorOptions>? configureConnector = null
     )
     {
+        services
+            .AddOptions<OpcUaConnectorOptions>()
+            .Configure(o => configureConnector?.Invoke(o))
+            .Validate(o => o.LoginRetryDelay > TimeSpan.Zero, "OpcUa:LoginRetryDelay must be positive.")
+            .ValidateOnStart();
+
         // Adds the OPC UA client library (IManagedSessionFactory and the application configuration).
         // https://github.com/OPCFoundation/UA-.NETStandard/blob/master/docs/DependencyInjection.md#client-feature
         services

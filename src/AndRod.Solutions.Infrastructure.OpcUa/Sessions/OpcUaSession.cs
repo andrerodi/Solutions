@@ -17,6 +17,14 @@ namespace AndRod.Solutions.Infrastructure.OpcUa.Sessions;
 /// neither, the session is kept and data types added meanwhile are loaded into it.
 /// </para>
 /// <para>
+/// It is also outdated when the managed session gives up reconnecting, e.g. because the server rejects the login:
+/// otherwise every data source would keep sharing a session that is disconnected.
+/// </para>
+/// <para>
+/// Every login of a reconnect passes the <see cref="LoginGate"/> of the session's credentials, which stops the
+/// reconnects from logging in while a login is likely rejected.
+/// </para>
+/// <para>
 /// An outdated session is not repaired in place: the complex type system skips every type id it already knows,
 /// so a changed structure would keep its old definition. Instead, the session is retired from the pool and every
 /// data source moves to a new session, which loads the current types and namespace table.
@@ -31,6 +39,7 @@ internal sealed class OpcUaSession
     private readonly string _endpointUrl;
     private readonly OpcUaMetrics _metrics;
     private readonly ILogger _logger;
+    private readonly LoginGate _loginGate;
     private readonly IModelChangeTracker? _modelChange;
     private readonly CancellationTokenSource _outdated = new();
 
@@ -50,12 +59,14 @@ internal sealed class OpcUaSession
     /// </param>
     /// <param name="snapshot">The server's model as loaded at connect, or <c>null</c> if it could not be read.</param>
     /// <param name="endpointUrl">The server's endpoint, to tag the metrics of this session with.</param>
+    /// <param name="loginGate">The gate of the session's credentials, which the logins of its reconnects pass.</param>
     public OpcUaSession(
         ManagedSession session,
         ServerModelSnapshot? snapshot,
         Action<OpcUaSession> onOutdated,
         string endpointUrl,
         OpcUaMetrics metrics,
+        LoginGate loginGate,
         ILogger logger
     )
     {
@@ -63,6 +74,7 @@ internal sealed class OpcUaSession
         ArgumentNullException.ThrowIfNull(onOutdated);
         ArgumentNullException.ThrowIfNull(endpointUrl);
         ArgumentNullException.ThrowIfNull(metrics);
+        ArgumentNullException.ThrowIfNull(loginGate);
         ArgumentNullException.ThrowIfNull(logger);
 
         Session = session;
@@ -70,11 +82,14 @@ internal sealed class OpcUaSession
         _onOutdated = onOutdated;
         _endpointUrl = endpointUrl;
         _metrics = metrics;
+        _loginGate = loginGate;
         _logger = logger;
         // Captured once: the token stays usable after the session was closed.
         Outdated = _outdated.Token;
 
         session.SessionGenerationChanged += OnSessionGenerationChanged;
+        session.ConnectionStateChanged += OnConnectionStateChanged;
+        session.RenewUserIdentity += OnRenewUserIdentity;
         // Null if model change tracking was not enabled on the session.
         _modelChange = session.ModelChange;
 
@@ -96,6 +111,17 @@ internal sealed class OpcUaSession
     /// sources still use it. Unlike <see cref="Outdated"/>, there is no new session to move to.
     /// </summary>
     public CancellationToken Closed => _detached.Token;
+
+    /// <summary>
+    /// Raised when the connection to the server is lost and the session starts reconnecting, with the status of
+    /// the failure. Requests wait meanwhile and subscriptions deliver no values.
+    /// </summary>
+    /// <remarks>Raised on the session's connection worker: handlers must not block.</remarks>
+    public event Action<StatusCode>? ConnectionLost;
+
+    /// <summary>Raised when the session reconnected after <see cref="ConnectionLost"/>.</summary>
+    /// <remarks>Raised on the session's connection worker: handlers must not block.</remarks>
+    public event Action? ConnectionRestored;
 
     /// <summary>
     /// Whether a model change reported by the server may have changed the definition of a structure type or the
@@ -183,12 +209,67 @@ internal sealed class OpcUaSession
     public void Detach()
     {
         Session.SessionGenerationChanged -= OnSessionGenerationChanged;
+        Session.ConnectionStateChanged -= OnConnectionStateChanged;
+        Session.RenewUserIdentity -= OnRenewUserIdentity;
         _detached.Cancel();
 
         if (_modelChange is not null)
         {
             _modelChange.ModelChanged -= OnModelChanged;
         }
+    }
+
+    private void OnConnectionStateChanged(object? sender, ConnectionStateChangedEventArgs e)
+    {
+        bool wasReconnecting = e.PreviousState is ConnectionState.Reconnecting or ConnectionState.Failover;
+
+        try
+        {
+            if (
+                e.NewState is ConnectionState.Reconnecting or ConnectionState.Failover
+                && e.PreviousState == ConnectionState.Connected
+            )
+            {
+                StatusCode status =
+                    e.Error is { } error && ServiceResult.IsBad(error)
+                        ? error.StatusCode
+                        : StatusCodes.BadCommunicationError;
+                _logger.LogWarning(
+                    "Lost the connection to OPC UA server {EndpointUrl} ({Status}); reconnecting.",
+                    _endpointUrl,
+                    status
+                );
+                ConnectionLost?.Invoke(status);
+            }
+            else if (e.NewState == ConnectionState.Connected && wasReconnecting)
+            {
+                _loginGate.Succeeded();
+                _logger.LogInformation("Reconnected to OPC UA server {EndpointUrl}.", _endpointUrl);
+                ConnectionRestored?.Invoke();
+            }
+            else if (e.NewState == ConnectionState.Disconnected && wasReconnecting)
+            {
+                // The reconnect policy gave up, e.g. on a rejected login. The managed session only tries again when
+                // its keep-alive fails; a new session starts afresh (once the login gate lets it log in).
+                MarkOutdated($"stopped reconnecting: {e.Error?.ToString() ?? "no reason given"}");
+            }
+        }
+        catch (Exception ex)
+        {
+            // Raised on the session's connection worker, which must not fail.
+            _logger.LogWarning(ex, "Error while handling a connection state change of the OPC UA session.");
+        }
+    }
+
+    /// <summary>
+    /// Called by the managed session before each login of a reconnect; throws to skip the login while the gate is
+    /// closed. The reconnect then fails without asking the server.
+    /// </summary>
+    private IUserIdentity OnRenewUserIdentity(ISession session, IUserIdentity identity)
+    {
+        _loginGate.EnterReconnectLogin();
+
+        return identity;
     }
 
     private void OnSessionGenerationChanged(object? sender, SessionGenerationChangedEventArgs e)

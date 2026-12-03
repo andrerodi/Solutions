@@ -5,8 +5,11 @@ using AndRod.Solutions.Base.Domain.ValueObjects;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Infrastructure.OpcUa.DependencyInjection;
 using AndRod.Solutions.Infrastructure.OpcUa.IntegrationTests.Server;
+using AndRod.Solutions.Infrastructure.OpcUa.Sessions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Opc.Ua.Client;
 
 namespace AndRod.Solutions.Infrastructure.OpcUa.IntegrationTests.Client;
 
@@ -20,16 +23,42 @@ internal sealed class TestClient : IAsyncDisposable
 
     private readonly ServiceProvider _services;
 
-    public TestClient()
+    /// <param name="reconnectPolicy">Replaces the reconnect policy of the sessions, e.g. to give up sooner.</param>
+    /// <param name="loginRetryDelay">Replaces <see cref="OpcUaConnectorOptions.LoginRetryDelay"/>.</param>
+    public TestClient(Func<IReconnectPolicy>? reconnectPolicy = null, TimeSpan? loginRetryDelay = null)
     {
-        _services = new ServiceCollection()
+        ServiceCollection services = new();
+
+        if (reconnectPolicy is not null)
+        {
+            // Registered first: AddOpcUaInfrastructure only adds the client if none is registered yet.
+            services.AddSingleton(sp => new OpcUaClient(
+                sp.GetRequiredService<IManagedSessionFactory>(),
+                sp.GetRequiredService<OpcUaMetrics>(),
+                sp.GetRequiredService<IOptions<OpcUaConnectorOptions>>(),
+                sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<ILogger<OpcUaClient>>(),
+                reconnectPolicy
+            ));
+        }
+
+        _services = services
             .AddLogging(logging => logging.AddProvider(Logs).SetMinimumLevel(LogLevel.Debug))
-            .AddOpcUaInfrastructure(options =>
-            {
-                options.PkiRoot = ClientPkiRoot;
-                // The test server creates its certificate on first start; nobody can trust it in advance.
-                options.AutoAcceptUntrustedCertificates = true;
-            })
+            .AddOpcUaInfrastructure(
+                options =>
+                {
+                    options.PkiRoot = ClientPkiRoot;
+                    // The test server creates its certificate on first start; nobody can trust it in advance.
+                    options.AutoAcceptUntrustedCertificates = true;
+                },
+                options =>
+                {
+                    if (loginRetryDelay is { } delay)
+                    {
+                        options.LoginRetryDelay = delay;
+                    }
+                }
+            )
             .BuildServiceProvider();
     }
 

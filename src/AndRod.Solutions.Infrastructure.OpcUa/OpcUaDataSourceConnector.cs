@@ -26,6 +26,10 @@ namespace AndRod.Solutions.Infrastructure.OpcUa;
 /// namespaces (see <see cref="OpcUaSession"/>), the connector moves to a new session: a running subscription is
 /// recreated there without ending the enumeration, and <see cref="ReadAsync"/> switches before reading.
 /// </para>
+/// <para>
+/// While the session reconnects after a lost connection, a running subscription yields a
+/// <see cref="DataQuality.Bad"/> data point per variable, and the current values again once reconnected.
+/// </para>
 /// </remarks>
 internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
 {
@@ -266,7 +270,8 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
     /// Creates one subscription with a monitored item per variable. The subscription is deleted when the
     /// enumeration ends or on <see cref="DisconnectAsync"/>. Only one subscription per connector can be active.
     /// If the session becomes outdated, the subscription is recreated on a new session and the enumeration
-    /// continues; it waits, retrying, while the server cannot be reached.
+    /// continues; it waits, retrying, while the server cannot be reached. If the connection is lost, it yields a
+    /// <see cref="DataQuality.Bad"/> data point per variable, and the current values once reconnected.
     /// </remarks>
     /// <exception cref="InvalidOperationException">Not connected, or already subscribed.</exception>
     public IAsyncEnumerable<DataPoint> SubscribeAsync(CancellationToken cancellationToken = default)
@@ -491,8 +496,9 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
                     yield return dataPoint;
                 }
 
-                // The channel ends when the subscription is stopped (disconnect) or its session became outdated.
-                current = current.EndedBecauseOutdated ? await ResubscribeAsync(current, cancellationToken) : null;
+                // The channel ends when the subscription is stopped (disconnect), its session became outdated or it
+                // needs the current values after a reconnect.
+                current = current.EndedForResubscribe ? await ResubscribeAsync(current, cancellationToken) : null;
                 last = current ?? last;
             }
         }
@@ -503,19 +509,24 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
     }
 
     /// <summary>
-    /// Replaces <paramref name="outdated"/>, whose session became outdated, with a subscription on a new session.
+    /// Replaces <paramref name="previous"/> with a new subscription: on a new session if its session became
+    /// outdated, otherwise on the same session.
     /// </summary>
     /// <returns>The new subscription, or <c>null</c> if the connector was disconnected meanwhile.</returns>
     private async Task<OpcUaSubscription?> ResubscribeAsync(
-        OpcUaSubscription outdated,
+        OpcUaSubscription previous,
         CancellationToken cancellationToken
     )
     {
-        // Not deleted on the server: the outdated session is closed once all its data sources moved on, and
-        // closing it deletes its subscriptions.
-        await outdated.StopAsync(deleteOnServer: false);
+        bool outdated = previous.Session.IsOutdated;
 
-        OpcUaSession? session = await RenewSessionAsync(outdated.Session, retry: true, cancellationToken);
+        // An outdated session is closed once all its data sources moved on, which deletes its subscriptions; on a
+        // session that is kept, the subscription must be deleted, or the server keeps sending its values.
+        await previous.StopAsync(deleteOnServer: !outdated);
+
+        OpcUaSession? session = outdated
+            ? await RenewSessionAsync(previous.Session, retry: true, cancellationToken)
+            : Volatile.Read(ref _lease)?.Session;
 
         if (session is null)
         {
@@ -525,7 +536,7 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
         lock (_subscriptionLock)
         {
             // Disconnect cleared it meanwhile.
-            if (!ReferenceEquals(_subscription, outdated))
+            if (!ReferenceEquals(_subscription, previous))
             {
                 return null;
             }
@@ -534,8 +545,9 @@ internal sealed class OpcUaDataSourceConnector : IDataSourceConnector
             _subscription = next;
 
             _logger.LogInformation(
-                "Resubscribed data source {SourceName} on a new session to OPC UA server {EndpointUrl}.",
+                "Resubscribed data source {SourceName} on {Session} session to OPC UA server {EndpointUrl}.",
                 _source.Name,
+                outdated ? "a new" : "the same",
                 _source.Configuration.EndpointUrl
             );
 
