@@ -1,9 +1,11 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using AndRod.Solutions.Base.Connections;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Infrastructure.OpcUa.Sessions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Opc.Ua;
 using Opc.Ua.Client;
 
@@ -19,6 +21,12 @@ namespace AndRod.Solutions.Infrastructure.OpcUa;
 /// <see cref="ManagedSession"/>s, which reconnect on their own after a connection loss. When a session becomes
 /// outdated (see <see cref="OpcUaSession"/>), it is retired: the next acquire for that server opens a new session,
 /// and the old one is closed once no data source uses it anymore.
+/// <para>
+/// A login the server rejected is not tried again with the same credentials for
+/// <see cref="OpcUaConnectorOptions.LoginRetryDelay"/> (see <see cref="LoginGate"/>): every route of the server, and
+/// the sessions' reconnects, would try it again otherwise, and servers lock the account out after a few failed attempts. Changed credentials are tried at once,
+/// as they make another <see cref="OpcUaSessionKey"/>.
+/// </para>
 /// </remarks>
 internal sealed class OpcUaClient : IAsyncDisposable
 {
@@ -26,18 +34,49 @@ internal sealed class OpcUaClient : IAsyncDisposable
 
     private readonly IManagedSessionFactory _sessionFactory;
     private readonly OpcUaMetrics _metrics;
+    private readonly TimeProvider _timeProvider;
+    private readonly TimeSpan _loginRetryDelay;
     private readonly ILogger<OpcUaClient> _logger;
     private readonly SharedSessionPool<OpcUaSessionKey, OpcUaSession> _sessions;
+    private readonly Func<IReconnectPolicy> _createReconnectPolicy;
 
-    public OpcUaClient(IManagedSessionFactory sessionFactory, OpcUaMetrics metrics, ILogger<OpcUaClient> logger)
+    /// <summary>The login gate per server and credentials; kept for the lifetime of the client.</summary>
+    private readonly ConcurrentDictionary<OpcUaSessionKey, LoginGate> _loginGates = new();
+
+    public OpcUaClient(
+        IManagedSessionFactory sessionFactory,
+        OpcUaMetrics metrics,
+        IOptions<OpcUaConnectorOptions> options,
+        TimeProvider timeProvider,
+        ILogger<OpcUaClient> logger
+    )
+        : this(sessionFactory, metrics, options, timeProvider, logger, SessionReconnectPolicy.CreateDefaultInner) { }
+
+    /// <param name="createReconnectPolicy">
+    /// Creates the policy each new session reconnects with, which <see cref="SessionReconnectPolicy"/> wraps.
+    /// </param>
+    internal OpcUaClient(
+        IManagedSessionFactory sessionFactory,
+        OpcUaMetrics metrics,
+        IOptions<OpcUaConnectorOptions> options,
+        TimeProvider timeProvider,
+        ILogger<OpcUaClient> logger,
+        Func<IReconnectPolicy> createReconnectPolicy
+    )
     {
         ArgumentNullException.ThrowIfNull(sessionFactory);
         ArgumentNullException.ThrowIfNull(metrics);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(createReconnectPolicy);
 
         _sessionFactory = sessionFactory;
         _metrics = metrics;
+        _timeProvider = timeProvider;
+        _loginRetryDelay = options.Value.LoginRetryDelay;
         _logger = logger;
+        _createReconnectPolicy = createReconnectPolicy;
         _sessions = new SharedSessionPool<OpcUaSessionKey, OpcUaSession>(
             CloseSessionAsync,
             logger,
@@ -83,11 +122,20 @@ internal sealed class OpcUaClient : IAsyncDisposable
         CancellationToken cancellationToken
     )
     {
+        LoginGate loginGate = _loginGates.GetOrAdd(
+            key,
+            static (key, client) =>
+                new LoginGate(key.ToString(), client._loginRetryDelay, client._timeProvider, client._logger),
+            this
+        );
+        // Not counted as a reconnect login is: the connect reports why it failed.
+        loginGate.ThrowIfClosed();
+
         long started = Stopwatch.GetTimestamp();
 
         try
         {
-            OpcUaSession session = await ConnectCoreAsync(key, password, cancellationToken);
+            OpcUaSession session = await ConnectCoreAsync(key, password, loginGate, cancellationToken);
             _metrics.RecordConnect(key.EndpointUrl, Stopwatch.GetElapsedTime(started), error: null);
 
             return session;
@@ -95,6 +143,15 @@ internal sealed class OpcUaClient : IAsyncDisposable
         catch (Exception ex)
         {
             _metrics.RecordConnect(key.EndpointUrl, Stopwatch.GetElapsedTime(started), ex);
+
+            if (
+                ex is ServiceResultException serviceError
+                && SessionReconnectPolicy.IsLoginRejected(serviceError.StatusCode)
+            )
+            {
+                loginGate.Rejected(serviceError.StatusCode);
+            }
+
             throw;
         }
     }
@@ -102,6 +159,7 @@ internal sealed class OpcUaClient : IAsyncDisposable
     private async Task<OpcUaSession> ConnectCoreAsync(
         OpcUaSessionKey key,
         string password,
+        LoginGate loginGate,
         CancellationToken cancellationToken
     )
     {
@@ -120,7 +178,7 @@ internal sealed class OpcUaClient : IAsyncDisposable
         );
 
         // Fails the connect on its first error instead of retrying until the server comes back.
-        InitialConnectFailFastPolicy reconnectPolicy = new(new ReconnectPolicy());
+        SessionReconnectPolicy reconnectPolicy = new(_createReconnectPolicy(), loginGate);
 
         ManagedSession session = await _sessionFactory.ConnectAsync(
             endpoint,
@@ -135,6 +193,7 @@ internal sealed class OpcUaClient : IAsyncDisposable
             cancellationToken
         );
         reconnectPolicy.MarkConnected();
+        loginGate.Succeeded();
 
         ServerModelSnapshot? snapshot;
 
@@ -171,6 +230,7 @@ internal sealed class OpcUaClient : IAsyncDisposable
             outdated => _sessions.Retire(key, outdated),
             key.EndpointUrl,
             _metrics,
+            loginGate,
             _logger
         );
     }

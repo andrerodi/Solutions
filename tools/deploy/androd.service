@@ -1,0 +1,44 @@
+# systemd unit for the AndRod Solutions gateway. See README.md.
+#
+#   sudo install -m 644 androd.service /etc/systemd/system/androd.service
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now androd
+
+[Unit]
+Description=AndRod Solutions gateway
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+User=androd
+Group=androd
+
+# The published app. The working directory is the content root, where appsettings*.json are read from.
+WorkingDirectory=/opt/androd
+ExecStart=/opt/androd/AndRod.Solutions.Web
+
+# /var/lib/androd (database, data protection keys, OPC UA PKI), created and owned by the androd user.
+StateDirectory=androd
+StateDirectoryMode=0750
+
+Environment=ASPNETCORE_ENVIRONMENT=Production
+# Where the web UI listens. Without it, Kestrel only listens on http://localhost:5000.
+Environment=ASPNETCORE_URLS=http://0.0.0.0:5030
+
+# The telemetry backend of this installation. Optional: without the file, nothing is exported.
+EnvironmentFile=-/etc/androd/telemetry.env
+
+Restart=on-failure
+RestartSec=5
+# ASP.NET Core shuts down gracefully on SIGTERM: routes stop and connections close.
+TimeoutStopSec=30
+SyslogIdentifier=androd
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -5,6 +5,7 @@ using AndRod.Solutions.Base.DependencyInjection;
 using AndRod.Solutions.Domain.DependencyInjection;
 using AndRod.Solutions.Infrastructure.DependencyInjection;
 using AndRod.Solutions.Infrastructure.Mqtt.DependencyInjection;
+using AndRod.Solutions.Infrastructure.OpcUa;
 using AndRod.Solutions.Infrastructure.OpcUa.DependencyInjection;
 using AndRod.Solutions.Infrastructure.Persistence;
 using AndRod.Solutions.Infrastructure.S7Plus.DependencyInjection;
@@ -35,7 +36,10 @@ builder
     .AddDomainServices()
     .AddApplicationServices()
     .AddInfrastructure(o => o.UseSqlite(connectionString), keyOptions)
-    .AddOpcUaInfrastructure(o => builder.Configuration.GetSection("OpcUa").Bind(o))
+    .AddOpcUaInfrastructure(
+        o => builder.Configuration.GetSection(OpcUaConnectorOptions.SECTION_NAME).Bind(o),
+        o => builder.Configuration.GetSection(OpcUaConnectorOptions.SECTION_NAME).Bind(o)
+    )
     .AddS7PlusInfrastructure()
     .AddMqttInfrastructure()
     .AddRouteRunner(o => builder.Configuration.GetSection(RouteRunnerOptions.SECTION_NAME).Bind(o))

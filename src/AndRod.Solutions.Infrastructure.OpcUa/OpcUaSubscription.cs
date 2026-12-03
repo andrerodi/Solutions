@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using AndRod.Solutions.Application.DataPoints;
 using AndRod.Solutions.Domain.DataPoints;
+using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Infrastructure.OpcUa.Sessions;
 using Microsoft.Extensions.Logging;
@@ -27,6 +28,12 @@ internal sealed class OpcUaSubscription : ISubscriptionNotificationHandler
     private const int BUFFER_CAPACITY = 10_000;
 
     private static readonly TimeSpan DeleteTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// How long after reconnecting the variables may take to report a value before the subscription is recreated
+    /// to get their current values; see <see cref="OnConnectionRestored"/>.
+    /// </summary>
+    internal static readonly TimeSpan ReconnectRefreshDelay = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// How often data change notifications check for monitored items the server rejected. State changes and
@@ -58,6 +65,13 @@ internal sealed class OpcUaSubscription : ISubscriptionNotificationHandler
     private CancellationTokenRegistration _closedRegistration;
     private int _stopped;
     private int _outdated;
+    private int _refresh;
+
+    /// <summary>
+    /// The variables that were reported bad because the connection was lost and have not reported a value since;
+    /// guarded by itself.
+    /// </summary>
+    private readonly HashSet<DataSourceVariable> _awaitingValue = [];
 
     /// <summary>Reports <see cref="CountMonitoredItems"/> while the subscription runs.</summary>
     private IDisposable? _monitoredItemsTracking;
@@ -103,9 +117,11 @@ internal sealed class OpcUaSubscription : ISubscriptionNotificationHandler
     public ChannelReader<DataPoint> Reader => _channel.Reader;
 
     /// <summary>
-    /// Whether the channel ended because the session became outdated, not because the subscription was stopped.
+    /// Whether the channel ended for the subscription to be recreated, not because it was stopped: on a new session
+    /// if its session became outdated, otherwise on the same session to get the current values after a reconnect.
     /// </summary>
-    public bool EndedBecauseOutdated => Volatile.Read(ref _outdated) != 0 && Volatile.Read(ref _stopped) == 0;
+    public bool EndedForResubscribe =>
+        (Volatile.Read(ref _outdated) != 0 || Volatile.Read(ref _refresh) != 0) && Volatile.Read(ref _stopped) == 0;
 
     public static OpcUaSubscription Start(
         OpcUaSession opcUaSession,
@@ -140,6 +156,8 @@ internal sealed class OpcUaSubscription : ISubscriptionNotificationHandler
             static state => ((OpcUaSubscription)state!)._channel.Writer.TryComplete(),
             active
         );
+        opcUaSession.ConnectionLost += active.OnConnectionLost;
+        opcUaSession.ConnectionRestored += active.OnConnectionRestored;
 
         return active;
     }
@@ -319,6 +337,8 @@ internal sealed class OpcUaSubscription : ISubscriptionNotificationHandler
         await _addMonitoredItems;
         await _outdatedRegistration.DisposeAsync();
         await _closedRegistration.DisposeAsync();
+        Session.ConnectionLost -= OnConnectionLost;
+        Session.ConnectionRestored -= OnConnectionRestored;
 
         try
         {
@@ -339,8 +359,9 @@ internal sealed class OpcUaSubscription : ISubscriptionNotificationHandler
         }
         finally
         {
-            await _subscription.DisposeAsync();
+            // Completed first: the reader must not wait forever if disposing fails.
             _channel.Writer.TryComplete();
+            await _subscription.DisposeAsync();
             _stopping.Dispose();
         }
     }
@@ -408,6 +429,7 @@ internal sealed class OpcUaSubscription : ISubscriptionNotificationHandler
             )
             {
                 member.Object.SetValue(member.MemberIndex, change.Value);
+                ReceivedValue(member.Object.Variable);
                 changedObjects ??= [];
 
                 if (!changedObjects.Contains(member.Object))
@@ -423,6 +445,7 @@ internal sealed class OpcUaSubscription : ISubscriptionNotificationHandler
                 continue;
             }
 
+            ReceivedValue(variable);
             Write(variable, change.Value, receivedAt);
         }
 
@@ -526,6 +549,84 @@ internal sealed class OpcUaSubscription : ISubscriptionNotificationHandler
     private void OnSessionOutdated()
     {
         Volatile.Write(ref _outdated, 1);
+        _channel.Writer.TryComplete();
+    }
+
+    /// <summary>
+    /// Writes a <see cref="DataQuality.Bad"/> data point for every variable: until the session reconnects, no
+    /// values arrive, and the reader could not tell that from values that do not change.
+    /// </summary>
+    private void OnConnectionLost(StatusCode status)
+    {
+        DateTimeOffset receivedAt = _timeProvider.GetUtcNow();
+        DataValue bad = DataValue.FromStatusCode(status);
+
+        lock (_awaitingValue)
+        {
+            _awaitingValue.UnionWith(_variables);
+        }
+
+        foreach (OpcUaDataSourceVariable variable in _variables)
+        {
+            Write(variable, bad, receivedAt);
+        }
+    }
+
+    private void ReceivedValue(DataSourceVariable variable)
+    {
+        lock (_awaitingValue)
+        {
+            _awaitingValue.Remove(variable);
+        }
+    }
+
+    /// <summary>
+    /// Recreates the subscription if a variable has not reported a value <see cref="ReconnectRefreshDelay"/> after
+    /// reconnecting, so the new monitored items send the current values, which replace the bad ones written on
+    /// <see cref="OnConnectionLost"/>.
+    /// </summary>
+    /// <remarks>
+    /// The library restores the subscription by itself. If the server lost it (e.g. it restarted), the library
+    /// creates new monitored items, which send their current values. If the subscription survived on the server,
+    /// only the values that changed are sent; the others would stay bad. Recreating it at once would race with the
+    /// library's own recovery, hence the delay.
+    /// </remarks>
+    private void OnConnectionRestored()
+    {
+        _ = RefreshAfterReconnectAsync();
+    }
+
+    private async Task RefreshAfterReconnectAsync()
+    {
+        try
+        {
+            await Task.Delay(ReconnectRefreshDelay, _timeProvider, _stopping.Token);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // Stopped meanwhile.
+            return;
+        }
+
+        int awaiting;
+
+        lock (_awaitingValue)
+        {
+            awaiting = _awaitingValue.Count;
+        }
+
+        if (awaiting == 0)
+        {
+            return;
+        }
+
+        _logger.LogInformation(
+            "{Count} variables of data source {SourceId} reported no value since reconnecting; resubscribing to get "
+                + "their current values.",
+            awaiting,
+            _source.Id
+        );
+        Volatile.Write(ref _refresh, 1);
         _channel.Writer.TryComplete();
     }
 
