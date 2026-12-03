@@ -8,7 +8,9 @@ changes that are actually committed.
 
 ## Goals
 
-- Publish every domain event raised on a tracked aggregate through Mediator's `IPublisher`.
+- Hand every domain event raised on a tracked aggregate to its `INotificationHandler<TEvent>`s, each handler in a
+  DI scope of its own.
+- Handlers may save and send commands (decided after the final review).
 - Publish **only after the data is committed**: after `TransactionCommitted` when a transaction is open (the
   normal case — `TransactionBehavior` wraps every command), or right after `SavedChanges` when there is none.
 - Never publish events of a failed/cancelled save or a rolled-back transaction.
@@ -64,9 +66,23 @@ State: `inFlight` (dequeued for the current save) and `pending` (saved, awaiting
 | `TransactionCommitted[Async]` | Publish `pending`. |
 | `TransactionRolledBack[Async]`, `TransactionFailed[Async]` | Clear `pending`. |
 
-Publishing: resolve `IPublisher` from the scope, publish events one by one in the order raised
-(`Publish((object)evt)`). If a handler throws, log the exception (with event type and `EventId`) and continue with
-the next event; never rethrow, since the data is already committed. The list is swapped out before publishing so a
+Dispatching: events one by one in the order raised; for each event, every registered
+`INotificationHandler<TEvent>` runs in a **new DI scope of its own** (resolved via `IServiceScopeFactory`, invoked
+through a cached generic delegate, not `IPublisher`). Reasons:
+
+- While `TransactionCommitted` runs, EF still has the committed transaction as current on the request's context,
+  so a handler saving (or sending a command) through that context fails. A fresh scope has a fresh context.
+- Handlers sharing one context would save each other's leftover changes.
+
+So handlers load what they need rather than reuse the request's tracked entities. If a handler throws, log it (handler,
+event type, `EventId`) and continue with the other handlers and events; never rethrow, the data is committed.
+
+Found during implementation:
+
+- EF does not call `SaveChangesFailed` for `DbUpdateConcurrencyException`, so every save first drops what is still
+  in flight from an earlier, incomplete save.
+- A transaction disposed without commit/rollback (what `TransactionBehavior` does when the handler throws) raises no
+  event, so `TransactionStarted` drops anything still pending. The list is swapped out before publishing so a
 handler that itself saves (and raises events) does not mutate the list being iterated.
 
 Sync hooks (`SavedChanges`, `TransactionCommitted`) publish synchronously by blocking on the async publish; the app

@@ -24,8 +24,8 @@ public static class DI
     /// <summary>
     /// Adds the <see cref="AppDbContext"/> (also as <see cref="IAppDbContext"/> for the application handlers)
     /// and ASP.NET Core Data Protection, which encrypts secrets at rest. Domain events raised on aggregates are
-    /// published through Mediator's <see cref="Mediator.IPublisher"/> once their changes are committed, so an
-    /// <see cref="Mediator.IPublisher"/> must be registered too, e.g. by <c>AddApplicationServices</c>.
+    /// handed to the registered <see cref="Mediator.INotificationHandler{TNotification}"/>s once their changes are
+    /// committed, each handler in a DI scope of its own.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="configureDbContext">Configures the database provider, e.g. <c>o => o.UseNpgsql(...)</c>.</param>

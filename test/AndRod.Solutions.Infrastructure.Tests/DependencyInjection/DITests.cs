@@ -47,18 +47,20 @@ public sealed class DITests : IDisposable
         Assert.NotEmpty(db.Database.GetAppliedMigrations());
     }
 
-    // AddInfrastructure needs an IPublisher, which the host gets from AddApplicationServices.
-    private ServiceProvider BuildProvider(IPublisher? publisher = null) =>
-        new ServiceCollection()
-            .AddSingleton(publisher ?? Substitute.For<IPublisher>())
-            .AddInfrastructure(o => o.UseSqlite(_connection), KeyOptions())
-            .BuildServiceProvider();
+    private ServiceProvider BuildProvider(Action<IServiceCollection>? configure = null)
+    {
+        ServiceCollection services = new();
+        configure?.Invoke(services);
+        return services.AddInfrastructure(o => o.UseSqlite(_connection), KeyOptions()).BuildServiceProvider();
+    }
 
     [Fact]
     public void AddInfrastructure_AddsDomainEventDispatchInterceptor()
     {
-        IPublisher publisher = Substitute.For<IPublisher>();
-        using ServiceProvider provider = BuildProvider(publisher);
+        INotificationHandler<DataSourceVariableAddedDomainEvent> handler = Substitute.For<
+            INotificationHandler<DataSourceVariableAddedDomainEvent>
+        >();
+        using ServiceProvider provider = BuildProvider(s => s.AddSingleton(handler));
         using IServiceScope scope = provider.CreateScope();
         AppDbContext db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         db.Database.Migrate();
@@ -76,9 +78,12 @@ public sealed class DITests : IDisposable
 
         db.SaveChanges();
 
-        publisher
+        handler
             .Received(1)
-            .Publish(Arg.Is<object>(e => e is DataSourceVariableAddedDomainEvent), Arg.Any<CancellationToken>());
+            .Handle(
+                Arg.Is<DataSourceVariableAddedDomainEvent>(e => e.SourceId == source.Id),
+                Arg.Any<CancellationToken>()
+            );
     }
 
     [Fact]

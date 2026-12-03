@@ -1,25 +1,36 @@
+using System.Collections.Concurrent;
 using System.Data.Common;
+using System.Reflection;
 using AndRod.Solutions.Base.Domain.Entities;
 using AndRod.Solutions.Base.Domain.Events;
 using Mediator;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace AndRod.Solutions.Infrastructure.Persistence.Events;
 
 /// <summary>
-/// Publishes the domain events raised on aggregates through <see cref="IPublisher"/>, only once the changes are
-/// committed: when the transaction commits, or right after the save when no transaction is open. Events of a failed
-/// or cancelled save, or of a transaction that is rolled back or never committed, are dropped.
+/// Hands the domain events raised on aggregates to their <see cref="INotificationHandler{TNotification}"/>s, only
+/// once the changes are committed: when the transaction commits, or right after the save when no transaction is open.
+/// Events of a failed or cancelled save, or of a transaction that is rolled back or never committed, are dropped.
 /// </summary>
 /// <remarks>
+/// <para>
+/// Every handler runs in a new DI scope of its own, so it gets its own DbContext and can save or send commands:
+/// the request's context still has the just-committed transaction while this runs, and handlers sharing one
+/// context would save each other's changes. Handlers therefore load what they need instead of reusing the
+/// request's tracked entities.
+/// </para>
+/// <para>
 /// One instance per DbContext (scoped), since it holds the events of that context's save and transaction.
-/// A handler that throws is logged and does not stop the remaining events: the data is already committed.
+/// A handler that throws is logged and does not stop the other handlers or events: the data is already committed.
+/// </para>
 /// </remarks>
 internal sealed partial class DomainEventDispatchInterceptor(
-    IPublisher publisher,
+    IServiceScopeFactory scopeFactory,
     ILogger<DomainEventDispatchInterceptor> logger
 ) : SaveChangesInterceptor, IDbTransactionInterceptor
 {
@@ -191,17 +202,48 @@ internal sealed partial class DomainEventDispatchInterceptor(
     {
         foreach (IDomainEvent domainEvent in events)
         {
-            try
+            Type handlerType = typeof(INotificationHandler<>).MakeGenericType(domainEvent.GetType());
+            HandlerInvoker invoke = Invokers.GetOrAdd(domainEvent.GetType(), CreateInvoker);
+
+            // Handler i runs in scope i; the first scope also tells how many handlers there are.
+            int count = 1;
+            for (int i = 0; i < count; i++)
             {
-                await publisher.Publish((object)domainEvent, CancellationToken.None);
-            }
-            catch (Exception ex)
-            {
-                LogHandlerFailed(ex, domainEvent.GetType().Name, domainEvent.EventId);
+                await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
+                object?[] handlers = [.. scope.ServiceProvider.GetServices(handlerType)];
+                count = handlers.Length;
+                if (i >= count)
+                {
+                    break;
+                }
+
+                try
+                {
+                    await invoke(handlers[i]!, domainEvent, CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    LogHandlerFailed(ex, handlers[i]!.GetType().Name, domainEvent.GetType().Name, domainEvent.EventId);
+                }
             }
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Handling domain event {EventType} {EventId} failed")]
-    private partial void LogHandlerFailed(Exception exception, string eventType, Guid eventId);
+    private delegate ValueTask HandlerInvoker(object handler, IDomainEvent domainEvent, CancellationToken ct);
+
+    private static readonly ConcurrentDictionary<Type, HandlerInvoker> Invokers = new();
+
+    private static readonly MethodInfo InvokeMethod = typeof(DomainEventDispatchInterceptor).GetMethod(
+        nameof(Invoke),
+        BindingFlags.NonPublic | BindingFlags.Static
+    )!;
+
+    private static HandlerInvoker CreateInvoker(Type eventType) =>
+        InvokeMethod.MakeGenericMethod(eventType).CreateDelegate<HandlerInvoker>();
+
+    private static ValueTask Invoke<TEvent>(object handler, IDomainEvent domainEvent, CancellationToken ct)
+        where TEvent : IDomainEvent => ((INotificationHandler<TEvent>)handler).Handle((TEvent)domainEvent, ct);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Handler {Handler} of domain event {EventType} {EventId} failed")]
+    private partial void LogHandlerFailed(Exception exception, string handler, string eventType, Guid eventId);
 }
