@@ -1,12 +1,14 @@
 using System.Security.Cryptography.X509Certificates;
 using AndRod.Solutions.Application.Persistence;
 using AndRod.Solutions.Infrastructure.Persistence;
+using AndRod.Solutions.Infrastructure.Persistence.Events;
 using AndRod.Solutions.Infrastructure.Persistence.Secrets;
 using FluentValidation;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace AndRod.Solutions.Infrastructure.DependencyInjection;
@@ -21,7 +23,9 @@ public static class DI
 
     /// <summary>
     /// Adds the <see cref="AppDbContext"/> (also as <see cref="IAppDbContext"/> for the application handlers)
-    /// and ASP.NET Core Data Protection, which encrypts secrets at rest.
+    /// and ASP.NET Core Data Protection, which encrypts secrets at rest. Domain events raised on aggregates are
+    /// handed to the registered <see cref="Mediator.INotificationHandler{TNotification}"/>s once their changes are
+    /// committed, each handler in a DI scope of its own.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="configureDbContext">Configures the database provider, e.g. <c>o => o.UseNpgsql(...)</c>.</param>
@@ -49,7 +53,16 @@ public static class DI
         ProtectKeys(dataProtection, keyOptions);
         configureDataProtection?.Invoke(dataProtection);
 
-        services.AddDbContext<AppDbContext>(configureDbContext);
+        // Scoped like the context: it holds the domain events of that context's save and transaction.
+        services.AddLogging();
+        services.TryAddScoped<DomainEventDispatchInterceptor>();
+        services.AddDbContext<AppDbContext>(
+            (sp, o) =>
+            {
+                configureDbContext(o);
+                o.AddInterceptors(sp.GetRequiredService<DomainEventDispatchInterceptor>());
+            }
+        );
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
 
         return services;

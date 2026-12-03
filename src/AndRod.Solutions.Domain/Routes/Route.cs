@@ -160,14 +160,14 @@ internal sealed class RouteValidator : AbstractValidator<Route>
 }
 
 /// <summary>Raised when a <see cref="Route"/> reads from another <see cref="DataSource"/>.</summary>
-internal sealed record RouteSourceChangedDomainEvent(
+public sealed record RouteSourceChangedDomainEvent(
     RouteId RouteId,
     DataSourceId PreviousSourceId,
     DataSourceId SourceId
 ) : DomainEvent;
 
 /// <summary>Raised when a <see cref="Route"/> starts sending to a <see cref="DataTarget"/>.</summary>
-internal sealed record RouteTargetAddedDomainEvent(RouteId RouteId, DataTargetId TargetId) : DomainEvent;
+public sealed record RouteTargetAddedDomainEvent(RouteId RouteId, DataTargetId TargetId) : DomainEvent;
 
 /// <summary>Raised when a <see cref="Route"/> stops sending to a <see cref="DataTarget"/>.</summary>
-internal sealed record RouteTargetRemovedDomainEvent(RouteId RouteId, DataTargetId TargetId) : DomainEvent;
+public sealed record RouteTargetRemovedDomainEvent(RouteId RouteId, DataTargetId TargetId) : DomainEvent;

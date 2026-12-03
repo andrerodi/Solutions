@@ -1,10 +1,12 @@
+using Mediator;
+
 namespace AndRod.Solutions.Base.Domain.Events;
 
 /// <summary>
 /// Something that happened in the domain that domain experts care about.
 /// Domain events are immutable and named in the past tense.
 /// </summary>
-public interface IDomainEvent
+public interface IDomainEvent : INotification
 {
     /// <summary>
     /// A unique identifier for this event instance. This is useful for deduplication and correlation.

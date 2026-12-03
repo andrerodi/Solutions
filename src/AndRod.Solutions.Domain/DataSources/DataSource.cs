@@ -149,11 +149,11 @@ internal sealed class DataSourceValidator : AbstractValidator<DataSource>
 /// <summary>
 /// Raised when a new <see cref="DataSourceVariable"/> is added to a <see cref="DataSource"/>.
 /// </summary>
-internal sealed record DataSourceVariableAddedDomainEvent(DataSourceId SourceId, DataSourceVariableId VariableId)
+public sealed record DataSourceVariableAddedDomainEvent(DataSourceId SourceId, DataSourceVariableId VariableId)
     : DomainEvent;
 
 /// <summary>
 /// Raised when a <see cref="DataSourceVariable"/> is removed from a <see cref="DataSource"/>.
 /// </summary>
-internal sealed record DataSourceVariableRemovedDomainEvent(DataSourceId SourceId, DataSourceVariableId VariableId)
+public sealed record DataSourceVariableRemovedDomainEvent(DataSourceId SourceId, DataSourceVariableId VariableId)
     : DomainEvent;

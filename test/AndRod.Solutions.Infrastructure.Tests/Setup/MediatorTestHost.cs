@@ -4,6 +4,7 @@ using AndRod.Solutions.Application.Persistence;
 using AndRod.Solutions.Base.DependencyInjection;
 using AndRod.Solutions.Domain.DependencyInjection;
 using AndRod.Solutions.Infrastructure.Persistence;
+using AndRod.Solutions.Infrastructure.Persistence.Events;
 using AndRod.Solutions.Infrastructure.Tests.Persistence;
 using Ardalis.Result;
 using Mediator;
@@ -20,17 +21,21 @@ public sealed class MediatorTestHost : IAsyncDisposable
 {
     private readonly ServiceProvider _provider;
 
-    public MediatorTestHost()
+    /// <param name="configure">Adds further services, e.g. domain event handlers.</param>
+    public MediatorTestHost(Action<IServiceCollection>? configure = null)
     {
         ServiceCollection services = new();
         services.AddLogging().AddBase().AddDomainServices().AddApplicationServices();
-        services.AddScoped(_ => Db.CreateContext());
+        // As AddInfrastructure does: domain events are dispatched after commit.
+        services.AddScoped<DomainEventDispatchInterceptor>();
+        services.AddScoped(sp => Db.CreateContext(sp.GetRequiredService<DomainEventDispatchInterceptor>()));
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
         // Infrastructure: the S7 PLC is not reachable from tests; by default every check passes.
         BudgetCheck
             .CheckAsync(default!, default)
             .ReturnsForAnyArgs(Result.Success(new PollBudgetCheck(WasChecked: true, Warning: null)));
         services.AddSingleton(BudgetCheck);
+        configure?.Invoke(services);
         _provider = services.BuildServiceProvider(validateScopes: true);
     }
 
