@@ -46,6 +46,23 @@ jobs:
         run: >
           dotnet test --solution AndRod.Solutions.slnx -c Release --no-build
           --report-xunit-trx --results-directory TestResults
+          --coverage --coverage-output-format cobertura
+
+      - name: Coverage report
+        if: always()
+        run: |
+          dotnet reportgenerator -reports:"**/TestResults/*.cobertura.xml" -targetdir:coverage-report \
+            -reporttypes:"HtmlInline;MarkdownSummaryGithub" \
+            -assemblyfilters:"+AndRod.Solutions.*;-*.Tests;-*.IntegrationTests"
+          cat coverage-report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage-report
+          if-no-files-found: ignore
 
       - name: Upload test results
         if: always()
