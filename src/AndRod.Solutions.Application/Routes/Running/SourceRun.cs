@@ -9,12 +9,19 @@ using Microsoft.Extensions.Logging;
 namespace AndRod.Solutions.Application.Routes.Running;
 
 /// <summary>
-/// One running <see cref="SourceDefinition"/>: subscribes to the source and publishes every value to each target of its routes.
+/// One running <see cref="SourceDefinition"/>: subscribes to the source and publishes every value to each target of
+/// its routes.
 /// </summary>
 /// <remarks>
-/// Each target has a buffer and a loop of its own, so a target that is down or slow neither blocks the source
-/// nor the other targets; its buffer drops the oldest values when full. Connections that fail or are lost are
-/// retried with a growing delay until the run is stopped.
+/// <para>
+/// Each target has an output of its own (a buffer, a publish loop and a cancellation), so a target that is down or
+/// slow neither blocks the source nor the other targets; its buffer drops the oldest values when full. Connections
+/// that fail or are lost are retried with a growing delay until the run is stopped.
+/// </para>
+/// <para>
+/// The targets can change while the source is read (<see cref="UpdateTargetsAsync"/>): the reading loop takes a
+/// snapshot of the outputs array for every value, and changes publish a new array instead of changing the old one.
+/// </para>
 /// </remarks>
 internal sealed class SourceRun
 {
@@ -23,8 +30,15 @@ internal sealed class SourceRun
     private readonly RouteRunnerOptions _options;
     private readonly ILogger _logger;
     private readonly CancellationTokenSource _stopping = new();
-    private readonly TargetOutput[] _outputs;
-    private Task _running = Task.CompletedTask;
+    private SourceDefinition _definition;
+
+    /// <summary>
+    /// The current outputs. Never changed in place: replaced as a whole by <see cref="UpdateTargetsAsync"/>, which
+    /// is never called concurrently with itself or <see cref="StopAsync"/>.
+    /// </summary>
+    private TargetOutput[] _outputs;
+
+    private Task _reading = Task.CompletedTask;
 
     private SourceRun(
         SourceDefinition definition,
@@ -34,19 +48,27 @@ internal sealed class SourceRun
         ILogger logger
     )
     {
-        Definition = definition;
-        Revision = definition.Revision;
+        _definition = definition;
+        SourceVersion = definition.Source.Version;
         _connectorProvider = connectorProvider;
         _publisherProvider = publisherProvider;
         _options = options;
         _logger = logger;
-        _outputs = [.. definition.Targets.Select(t => new TargetOutput(t, options.BufferCapacity))];
+        _outputs = [.. definition.Targets.Select(NewOutput)];
     }
 
-    public SourceDefinition Definition { get; }
+    /// <summary>
+    /// What runs now. Set to a definition of the same source, e.g. with other route names; set its targets with
+    /// <see cref="UpdateTargetsAsync"/>.
+    /// </summary>
+    public SourceDefinition Definition
+    {
+        get => Volatile.Read(ref _definition);
+        set => Volatile.Write(ref _definition, value);
+    }
 
-    /// <summary>The <see cref="SourceDefinition.Revision"/> this run was started with.</summary>
-    public string Revision { get; }
+    /// <summary>The <c>Version</c> of the source this run was started with.</summary>
+    public long SourceVersion { get; }
 
     private string SourceName => Definition.Source.Name;
 
@@ -61,11 +83,87 @@ internal sealed class SourceRun
     )
     {
         SourceRun run = new(definition, connectorProvider, publisherProvider, options, logger);
-        run._running = Task.WhenAll([
-            Task.Run(() => run.ReadSourceAsync(run._stopping.Token)),
-            .. run._outputs.Select(o => Task.Run(() => run.PublishAsync(o, run._stopping.Token))),
-        ]);
+
+        foreach (TargetOutput output in run._outputs)
+        {
+            run.StartPublishing(output);
+        }
+
+        run._reading = Task.Run(() => run.ReadSourceAsync(run._stopping.Token));
         return run;
+    }
+
+    /// <summary>
+    /// Publishes to exactly <paramref name="targets"/> from now on, without interrupting the source: starts an output
+    /// for each new target, stops the outputs of removed ones, and restarts the output of a target whose
+    /// <c>Version</c> changed. Other outputs keep running with their buffered values.
+    /// </summary>
+    /// <remarks>Once this returns, no value is handed to a stopped output any more.</remarks>
+    public async Task UpdateTargetsAsync(IReadOnlyList<DataTarget> targets)
+    {
+        TargetOutput[] current = _outputs;
+        Dictionary<DataTargetId, TargetOutput> byId = current.ToDictionary(o => o.Target.Id);
+        List<TargetOutput> started = [];
+
+        TargetOutput[] next =
+        [
+            .. targets.Select(target =>
+            {
+                if (byId.TryGetValue(target.Id, out TargetOutput? output) && output.TargetVersion == target.Version)
+                {
+                    return output;
+                }
+
+                TargetOutput added = NewOutput(target);
+                started.Add(added);
+                return added;
+            }),
+        ];
+
+        TargetOutput[] stopped = [.. current.Except(next)];
+
+        if (started.Count == 0 && stopped.Length == 0)
+        {
+            return;
+        }
+
+        // The new outputs buffer values from now on, so a restarted target loses none while its old publisher stops.
+        Volatile.Write(ref _outputs, next);
+
+        foreach (TargetOutput output in stopped)
+        {
+            // Closed before the publish loop stops: a value the reading loop still hands to it from the previous
+            // snapshot is refused.
+            output.Buffer.Writer.TryComplete();
+        }
+
+        // Stopped before the new ones start, so a restarted target is never connected twice at the same time.
+        await Task.WhenAll(stopped.Select(StopPublishingAsync));
+
+        foreach (TargetOutput output in started)
+        {
+            bool restarted = byId.ContainsKey(output.Target.Id);
+            _logger.LogInformation(
+                restarted
+                    ? "Data source {SourceName} (routes {RouteNames}) reconnects to data target {TargetName} "
+                        + "to apply its new configuration."
+                    : "Data source {SourceName} (routes {RouteNames}) now publishes to data target {TargetName}.",
+                SourceName,
+                RouteNames,
+                output.Target.Name
+            );
+            StartPublishing(output);
+        }
+
+        foreach (TargetOutput output in stopped.Where(o => !next.Any(n => n.Target.Id == o.Target.Id)))
+        {
+            _logger.LogInformation(
+                "Data source {SourceName} (routes {RouteNames}) no longer publishes to data target {TargetName}.",
+                SourceName,
+                RouteNames,
+                output.Target.Name
+            );
+        }
     }
 
     /// <summary>Stops reading and publishing and closes all connections. Values still buffered are dropped.</summary>
@@ -75,17 +173,54 @@ internal sealed class SourceRun
 
         try
         {
-            await _running;
+            await _reading;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Data source {SourceName} (routes {RouteNames}) failed while stopping.", SourceName, RouteNames);
+            _logger.LogError(
+                ex,
+                "Data source {SourceName} (routes {RouteNames}) failed while stopping.",
+                SourceName,
+                RouteNames
+            );
         }
 
+        await Task.WhenAll(_outputs.Select(StopPublishingAsync));
         _stopping.Dispose();
     }
 
-    /// <summary>Connects to the source and hands every value to all targets, reconnecting when the connection is lost.</summary>
+    private TargetOutput NewOutput(DataTarget target) => new(target, _options.BufferCapacity, _stopping.Token);
+
+    private void StartPublishing(TargetOutput output) =>
+        output.Publishing = Task.Run(() => PublishAsync(output, output.Stopping.Token));
+
+    /// <summary>Stops the publish loop of <paramref name="output"/> and waits until its publisher is closed.</summary>
+    private async Task StopPublishingAsync(TargetOutput output)
+    {
+        await output.Stopping.CancelAsync();
+
+        try
+        {
+            await output.Publishing;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Data source {SourceName} (routes {RouteNames}) failed while stopping to publish to data target "
+                    + "{TargetName}.",
+                SourceName,
+                RouteNames,
+                output.Target.Name
+            );
+        }
+
+        output.Stopping.Dispose();
+    }
+
+    /// <summary>
+    /// Connects to the source and hands every value to the current outputs, reconnecting when the connection is lost.
+    /// </summary>
     private async Task ReadSourceAsync(CancellationToken stopping)
     {
         TimeSpan delay = _options.RetryDelay;
@@ -98,7 +233,7 @@ internal sealed class SourceRun
 
                 if (!created.IsSuccess)
                 {
-                    // Not transient: retried only when the route or source changes.
+                    // Not transient: retried only when the source's settings change.
                     _logger.LogError(
                         "Data source {SourceName} (routes {RouteNames}) cannot be read: {Errors}",
                         SourceName,
@@ -121,9 +256,10 @@ internal sealed class SourceRun
 
                     await foreach (DataPoint point in connector.SubscribeAsync(stopping))
                     {
-                        foreach (TargetOutput output in _outputs)
+                        foreach (TargetOutput output in Volatile.Read(ref _outputs))
                         {
-                            // Values below the target's minimum quality are dropped here, unless it publishes them itself.
+                            // Values below the target's minimum quality are dropped here, unless it publishes them
+                            // itself. A closed buffer (a stopped output) refuses the value.
                             if (output.Target.Configuration.Forwards(point.Quality))
                             {
                                 output.Buffer.Writer.TryWrite(point);
@@ -183,10 +319,11 @@ internal sealed class SourceRun
 
             if (!created.IsSuccess)
             {
-                // Not transient: retried only when the route or target changes. Values for it are dropped.
+                // Not transient: retried only when the target's settings change. Values for it are dropped.
                 output.Buffer.Writer.TryComplete();
                 _logger.LogError(
-                    "Data source {SourceName} (routes {RouteNames}) cannot publish to data target {TargetName}: {Errors}",
+                    "Data source {SourceName} (routes {RouteNames}) cannot publish to data target {TargetName}: "
+                        + "{Errors}",
                     SourceName,
                     RouteNames,
                     target.Name,
@@ -222,9 +359,10 @@ internal sealed class SourceRun
                 {
                     failing = false;
                     _logger.LogInformation(
-                        "Data source {SourceName} (routes {RouteNames}) is publishing to data target {TargetName} again; up to {Dropped} values were dropped meanwhile.",
+                        "Data source {SourceName} (routes {RouteNames}) is publishing to data target {TargetName} "
+                            + "again; up to {Dropped} values were dropped meanwhile.",
                         SourceName,
-                    RouteNames,
+                        RouteNames,
                         target.Name,
                         output.TakeDroppedCount()
                     );
@@ -239,9 +377,10 @@ internal sealed class SourceRun
                         // Logged once per outage, not per batch.
                         failing = true;
                         _logger.LogWarning(
-                            "Data source {SourceName} (routes {RouteNames}) could not publish to data target {TargetName}: {Errors}",
+                            "Data source {SourceName} (routes {RouteNames}) could not publish to data target "
+                                + "{TargetName}: {Errors}",
                             SourceName,
-                    RouteNames,
+                            RouteNames,
                             target.Name,
                             string.Join(" ", published.Errors)
                         );
@@ -257,12 +396,13 @@ internal sealed class SourceRun
         }
         catch (Exception ex)
         {
-            // Publishers report failures as results; an exception is a bug, so this target stops until the route changes.
+            // Publishers report failures as results; an exception is a bug, so this target stops until its settings
+            // change.
             _logger.LogError(
                 ex,
                 "Data source {SourceName} (routes {RouteNames}) stopped publishing to data target {TargetName}.",
                 SourceName,
-                    RouteNames,
+                RouteNames,
                 target.Name
             );
             output.Buffer.Writer.TryComplete();
@@ -291,9 +431,10 @@ internal sealed class SourceRun
             }
 
             _logger.LogWarning(
-                "Data source {SourceName} (routes {RouteNames}) could not connect to data target {TargetName}: {Errors}",
+                "Data source {SourceName} (routes {RouteNames}) could not connect to data target {TargetName}: "
+                    + "{Errors}",
                 SourceName,
-                    RouteNames,
+                RouteNames,
                 target.Name,
                 string.Join(" ", connected.Errors)
             );
@@ -323,26 +464,38 @@ internal sealed class SourceRun
         }
     }
 
-    /// <summary>The buffer between the source and one target.</summary>
+    /// <summary>The buffer, publish loop and cancellation between the source and one target.</summary>
     private sealed class TargetOutput
     {
         private long _dropped;
 
-        public TargetOutput(DataTarget target, int capacity)
+        public TargetOutput(DataTarget target, int capacity, CancellationToken runStopping)
         {
             Target = target;
+            TargetVersion = target.Version;
+            Stopping = CancellationTokenSource.CreateLinkedTokenSource(runStopping);
             Buffer = Channel.CreateBounded<DataPoint>(
                 new BoundedChannelOptions(capacity)
                 {
                     FullMode = BoundedChannelFullMode.DropOldest,
                     SingleReader = true,
-                    SingleWriter = true,
+                    // The reading loop writes; UpdateTargetsAsync completes it when the output stops.
+                    SingleWriter = false,
                 },
                 _ => Interlocked.Increment(ref _dropped)
             );
         }
 
         public DataTarget Target { get; }
+
+        /// <summary>The <c>Version</c> of the target this output was started with.</summary>
+        public long TargetVersion { get; }
+
+        /// <summary>Stops this output only; also cancelled when the whole run stops.</summary>
+        public CancellationTokenSource Stopping { get; }
+
+        /// <summary>The publish loop; completed until it is started.</summary>
+        public Task Publishing { get; set; } = Task.CompletedTask;
 
         public Channel<DataPoint> Buffer { get; }
 

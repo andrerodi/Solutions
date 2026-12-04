@@ -18,7 +18,8 @@ namespace AndRod.Solutions.Application.Routes.Running;
 /// </summary>
 /// <remarks>
 /// Reloads the routes every <see cref="RouteRunnerOptions.ReloadInterval"/>: new sources are started, unused ones
-/// stopped, and a source whose settings or targets changed is restarted with the new settings.
+/// stopped, and a source whose own settings changed is reconnected. A change to the targets of a source starts, stops
+/// or reconnects only the publishers concerned; the source stays connected.
 /// </remarks>
 public sealed class RouteRunner(
     IServiceScopeFactory scopeFactory,
@@ -88,16 +89,21 @@ public sealed class RouteRunner(
     }
 
     /// <summary>
-    /// Makes exactly <paramref name="definitions"/> run: starts new ones, stops missing ones and restarts changed ones.
+    /// Makes exactly <paramref name="definitions"/> run: starts new sources, stops missing ones, reconnects those
+    /// whose settings changed, and updates the targets of the others.
     /// </summary>
     internal async Task ApplyAsync(IReadOnlyCollection<SourceDefinition> definitions)
     {
         Dictionary<DataSourceId, SourceDefinition> wanted = definitions.ToDictionary(d => d.Source.Id);
         List<Task> stopping = [];
+        List<Task> updating = [];
 
         foreach ((DataSourceId id, SourceRun run) in _runs.ToList())
         {
-            if (!wanted.TryGetValue(id, out SourceDefinition? definition) || definition.Revision != run.Revision)
+            if (
+                !wanted.TryGetValue(id, out SourceDefinition? definition)
+                || definition.Source.Version != run.SourceVersion
+            )
             {
                 _runs.Remove(id);
                 stopping.Add(run.StopAsync());
@@ -108,10 +114,16 @@ public sealed class RouteRunner(
                     run.Definition.Source.Name
                 );
             }
+            else
+            {
+                // Keeps the route names in the logs current.
+                run.Definition = definition;
+                updating.Add(run.UpdateTargetsAsync(definition.Targets));
+            }
         }
 
         // Stopped first, so a restarted source never runs twice at the same time.
-        await Task.WhenAll(stopping);
+        await Task.WhenAll([.. stopping, .. updating]);
 
         foreach (SourceDefinition definition in wanted.Values)
         {

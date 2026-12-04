@@ -17,16 +17,6 @@ internal sealed record SourceDefinition(
 )
 {
     /// <summary>
-    /// Changes whenever the source or one of its targets is saved, so a running source is restarted with the new
-    /// configuration. Relies on <c>Version</c> being incremented on every save of an aggregate. Route versions
-    /// are not part of it: renaming a route changes nothing at runtime.
-    /// </summary>
-    /// <remarks>Computed on each access, so a <c>with</c> copy never carries a stale value.</remarks>
-    public string Revision =>
-        $"{Source.Id}:{Source.Version}|"
-        + string.Join(',', Targets.OrderBy(t => t.Id.Value).Select(t => $"{t.Id}:{t.Version}"));
-
-    /// <summary>
     /// Groups the routes by data source. A route is skipped if any of its sources or targets is missing from
     /// the dictionaries; a source that is in no remaining route gets no definition.
     /// </summary>
