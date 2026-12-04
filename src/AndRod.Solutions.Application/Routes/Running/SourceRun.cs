@@ -127,7 +127,7 @@ internal sealed class SourceRun
             return;
         }
 
-        // The new outputs buffer values from now on, so a restarted target loses none while its old publisher stops.
+        // New values go to the new outputs from now on; values still buffered for the old outputs are dropped.
         Volatile.Write(ref _outputs, next);
 
         foreach (TargetOutput output in stopped)
