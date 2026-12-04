@@ -9,13 +9,6 @@
       ],
       "rollForward": false
     },
-    "csharpier": {
-      "version": "1.4.1",
-      "commands": [
-        "csharpier"
-      ],
-      "rollForward": false
-    },
     "dotnet-reportgenerator-globaltool": {
       "version": "5.6.2",
       "commands": [

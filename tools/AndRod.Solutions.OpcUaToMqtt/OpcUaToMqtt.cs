@@ -131,7 +131,7 @@ try
     {
         var published = await publisher.PublishAsync([point], stop.Token);
         Console.WriteLine(
-            $"{point.ReceivedTimestamp.ToLocalTime():HH:mm:ss.fff}  {point.Path, -30} = {System.Text.Json.JsonSerializer.Serialize(point.Value, consoleJson), -20} "
+            $"{point.ReceivedTimestamp.ToLocalTime():HH:mm:ss.fff}  {point.Path,-30} = {System.Text.Json.JsonSerializer.Serialize(point.Value, consoleJson),-20} "
                 + (published.IsSuccess ? "-> published" : $"!! {string.Join("; ", published.Errors)}")
         );
     }

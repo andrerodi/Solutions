@@ -96,7 +96,7 @@ try
     await foreach (DataPoint point in connector.SubscribeAsync(stop.Token))
     {
         Console.WriteLine(
-            $"{point.ReceivedTimestamp.ToLocalTime():HH:mm:ss.fff}  {point.Path, -30} = {Format(point.Value), -20} "
+            $"{point.ReceivedTimestamp.ToLocalTime():HH:mm:ss.fff}  {point.Path,-30} = {Format(point.Value),-20} "
                 + $"[{point.Quality}] source {point.SourceTimestamp.ToLocalTime():HH:mm:ss.fff}"
         );
     }

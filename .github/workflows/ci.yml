@@ -32,8 +32,9 @@ jobs:
       - name: Restore tools
         run: dotnet tool restore
 
-      - name: Check formatting (CSharpier)
-        run: dotnet csharpier check .
+      # Whitespace rules come from .editorconfig; EF migrations are generated code.
+      - name: Check formatting
+        run: dotnet format whitespace --folder . --exclude "**/Migrations/" --verify-no-changes
 
       - name: Restore
         run: dotnet restore AndRod.Solutions.slnx
