@@ -126,7 +126,7 @@ public sealed class FlowLink : LinkModel
     public HealthStatus? Health { get; set; }
 }
 
-/// <summary>Presents health results on the flow board.</summary>
+/// <summary>CSS class and text for health results.</summary>
 public static class FlowHealth
 {
     public static string CssClass(HealthStatus? status) =>
