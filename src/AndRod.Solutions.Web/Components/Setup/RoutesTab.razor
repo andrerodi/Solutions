@@ -24,7 +24,10 @@
     <RowTemplate>
         <MudTd DataLabel="Name">@context.Name</MudTd>
         <MudTd DataLabel="From">
-            <MudChip T="string" Size="Size.Small" Icon="@Icons.Material.Filled.Sensors">@context.SourceName</MudChip>
+            @foreach (RouteSourceSummary source in context.Sources)
+            {
+                <MudChip T="string" Size="Size.Small" Icon="@Icons.Material.Filled.Sensors">@source.Name</MudChip>
+            }
         </MudTd>
         <MudTd><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" Color="Color.Secondary" /></MudTd>
         <MudTd DataLabel="To">

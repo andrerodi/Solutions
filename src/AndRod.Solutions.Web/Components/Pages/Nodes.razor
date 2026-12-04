@@ -191,7 +191,12 @@
 
         // Routes follow their sources, and targets follow the routes that send to them, so few lines cross.
         Dictionary<DataSourceId, int> sourceRank = _sources.Select((s, i) => (s.Id, i)).ToDictionary();
-        RouteSummary[] routes = [.. _routes.OrderBy(r => sourceRank.GetValueOrDefault(r.SourceId)).ThenBy(r => r.Name)];
+        RouteSummary[] routes =
+        [
+            .. _routes
+                .OrderBy(r => r.Sources.Count == 0 ? int.MaxValue : r.Sources.Min(s => sourceRank.GetValueOrDefault(s.Id, int.MaxValue)))
+                .ThenBy(r => r.Name),
+        ];
         DataTargetSummary[] targets =
         [
             .. _targets.OrderBy(t =>
@@ -229,9 +234,12 @@
                 RouteSummary route = routes[i];
                 RouteNode node = Place(new RouteNode(route, Layout($"r:{route.Id}", ROUTE_X, Y(i, routes.Length)), this), $"r:{route.Id}", _sources.Count + i);
 
-                if (sourceNodes.TryGetValue(route.SourceId, out SourceNode? from))
+                foreach (RouteSourceSummary source in route.Sources)
                 {
-                    _diagram.Links.Add(new FlowLink(from.Out, node.In));
+                    if (sourceNodes.TryGetValue(source.Id, out SourceNode? from))
+                    {
+                        _diagram.Links.Add(new FlowLink(from.Out, node.In));
+                    }
                 }
 
                 foreach (RouteTargetSummary target in route.Targets)
@@ -335,13 +343,15 @@
 
         foreach (RouteNode node in nodes.OfType<RouteNode>())
         {
-            HealthStatus? source = sources.GetValueOrDefault(node.Route.SourceId)?.Health;
-            node.Health = FlowHealth.Worst([source, .. node.Route.Targets.Select(t => targets.GetValueOrDefault(t.Id)?.Health)]);
+            HealthStatus?[] sourceHealth = [.. node.Route.Sources.Select(s => sources.GetValueOrDefault(s.Id)?.Health)];
+            HealthStatus?[] targetHealth = [.. node.Route.Targets.Select(t => targets.GetValueOrDefault(t.Id)?.Health)];
+            node.Health = RouteHealth.Of(sourceHealth, targetHealth);
             node.HealthText = node.Health switch
             {
                 HealthStatus.Healthy => "Values are flowing",
-                null => "Not checked yet",
-                _ => "Its source or a target is not available",
+                HealthStatus.Degraded => "Some sources or targets are not available",
+                HealthStatus.Unhealthy => "Nothing can flow",
+                _ => "Not checked yet",
             };
         }
 
@@ -350,8 +360,7 @@
             link.Health = (link.Source.Model, link.Target.Model) switch
             {
                 (FlowPort { Parent: SourceNode s }, _) => s.Health,
-                (FlowPort { Parent: RouteNode r }, FlowPort { Parent: TargetNode t }) =>
-                    FlowHealth.Worst(sources.GetValueOrDefault(r.Route.SourceId)?.Health, t.Health),
+                (FlowPort { Parent: RouteNode }, FlowPort { Parent: TargetNode t }) => t.Health,
                 _ => null,
             };
             link.Refresh();
@@ -411,8 +420,14 @@
                 break;
 
             case (SourceNode source, RouteNode route):
-                await UpdateRouteAsync(route.Route.Id, d => (source.Source.Id, [.. d.TargetIds]),
-                    $"{route.Route.Name} now reads from {source.Source.Name}");
+                if (route.Route.Sources.Any(s => s.Id == source.Source.Id))
+                {
+                    Snackbar.Add($"{source.Source.Name} already feeds {route.Route.Name}.", Severity.Info);
+                    break;
+                }
+
+                await UpdateRouteAsync(route.Route.Id, d => ([.. d.SourceIds, source.Source.Id], [.. d.TargetIds]),
+                    $"{source.Source.Name} now feeds {route.Route.Name}.");
                 break;
 
             case (RouteNode route, TargetNode target) when route.Route.Targets.Any(t => t.Id == target.Target.Id):
@@ -420,7 +435,7 @@
                 break;
 
             case (RouteNode route, TargetNode target):
-                await UpdateRouteAsync(route.Route.Id, d => (d.SourceId, [.. d.TargetIds, target.Target.Id]),
+                await UpdateRouteAsync(route.Route.Id, d => ([.. d.SourceIds], [.. d.TargetIds, target.Target.Id]),
                     $"{route.Route.Name} now also sends to {target.Target.Name}");
                 break;
         }
@@ -441,7 +456,20 @@
             return ValueTask.FromResult(true);
         }
 
-        if (link.Source.Model is FlowPort { Parent: RouteNode route } && link.Target.Model is FlowPort { Parent: TargetNode target })
+        if (link.Source.Model is FlowPort { Parent: SourceNode source } && link.Target.Model is FlowPort { Parent: RouteNode fed })
+        {
+            if (fed.Route.Sources.Count == 1)
+            {
+                Snackbar.Add($"{fed.Route.Name} needs at least one source — delete the route instead.", Severity.Warning);
+            }
+            else
+            {
+                Defer(() => UpdateRouteAsync(fed.Route.Id,
+                    d => ([.. d.SourceIds.Where(s => s != source.Source.Id)], [.. d.TargetIds]),
+                    $"{source.Source.Name} no longer feeds {fed.Route.Name}."));
+            }
+        }
+        else if (link.Source.Model is FlowPort { Parent: RouteNode route } && link.Target.Model is FlowPort { Parent: TargetNode target })
         {
             if (route.Route.Targets.Count == 1)
             {
@@ -450,20 +478,16 @@
             else
             {
                 Defer(() => UpdateRouteAsync(route.Route.Id,
-                    d => (d.SourceId, [.. d.TargetIds.Where(t => t != target.Target.Id)]),
+                    d => ([.. d.SourceIds], [.. d.TargetIds.Where(t => t != target.Target.Id)]),
                     $"{route.Route.Name} no longer sends to {target.Target.Name}"));
             }
-        }
-        else
-        {
-            Snackbar.Add("A route always reads from one source; drag another source onto it to change it.", Severity.Info);
         }
 
         // The board is rebuilt from the saved routes, so the library never removes links itself.
         return ValueTask.FromResult(false);
     }
 
-    private async Task UpdateRouteAsync(RouteId id, Func<RouteDetails, (DataSourceId Source, DataTargetId[] Targets)> change, string done)
+    private async Task UpdateRouteAsync(RouteId id, Func<RouteDetails, (DataSourceId[] Sources, DataTargetId[] Targets)> change, string done)
     {
         Result<RouteDetails> details = await Mediator.QueryAsync(new GetRouteQuery(id));
 
@@ -474,8 +498,8 @@
         }
 
         RouteDetails route = details.Value;
-        (DataSourceId source, DataTargetId[] targets) = change(route);
-        Result result = await Mediator.SendAsync(new UpdateRouteCommand(id, route.Version, route.Name, source, targets));
+        (DataSourceId[] sources, DataTargetId[] targets) = change(route);
+        Result result = await Mediator.SendAsync(new UpdateRouteCommand(id, route.Version, route.Name, sources, targets));
 
         if (result.IsSuccess)
         {

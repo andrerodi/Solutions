@@ -126,29 +126,9 @@ public sealed class FlowLink : LinkModel
     public HealthStatus? Health { get; set; }
 }
 
-/// <summary>Combines health results: the worst one wins, and anything not checked yet is unknown.</summary>
+/// <summary>Presents health results on the flow board.</summary>
 public static class FlowHealth
 {
-    public static HealthStatus? Worst(params IEnumerable<HealthStatus?> statuses)
-    {
-        HealthStatus? worst = HealthStatus.Healthy;
-        bool unknown = false;
-
-        foreach (HealthStatus? status in statuses)
-        {
-            if (status is null)
-            {
-                unknown = true;
-            }
-            else if (status < worst)
-            {
-                worst = status;
-            }
-        }
-
-        return worst == HealthStatus.Healthy && unknown ? null : worst;
-    }
-
     public static string CssClass(HealthStatus? status) =>
         status switch
         {
