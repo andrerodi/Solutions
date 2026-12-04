@@ -13,11 +13,12 @@ using Microsoft.Extensions.Options;
 namespace AndRod.Solutions.Application.Routes.Running;
 
 /// <summary>
-/// Runs every configured <see cref="Route"/>: reads its data source and publishes the values to its data targets.
+/// Runs every data source that is in a <see cref="Route"/>: reads it once and publishes the values to the data
+/// targets of all its routes.
 /// </summary>
 /// <remarks>
-/// Reloads the routes every <see cref="RouteRunnerOptions.ReloadInterval"/>: new routes are started, deleted ones
-/// stopped, and a route whose configuration, source or targets changed is restarted with the new settings.
+/// Reloads the routes every <see cref="RouteRunnerOptions.ReloadInterval"/>: new sources are started, unused ones
+/// stopped, and a source whose settings or targets changed is restarted with the new settings.
 /// </remarks>
 public sealed class RouteRunner(
     IServiceScopeFactory scopeFactory,
@@ -28,10 +29,10 @@ public sealed class RouteRunner(
 ) : BackgroundService
 {
     private readonly RouteRunnerOptions _options = options.Value;
-    private readonly Dictionary<RouteId, RouteRun> _runs = [];
+    private readonly Dictionary<DataSourceId, SourceRun> _runs = [];
 
-    /// <summary>The routes running now, for tests.</summary>
-    internal IReadOnlyCollection<RouteDefinition> Running => [.. _runs.Values.Select(r => r.Definition)];
+    /// <summary>The data sources running now, for tests.</summary>
+    internal IReadOnlyCollection<SourceDefinition> Running => [.. _runs.Values.Select(r => r.Definition)];
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -43,7 +44,7 @@ public sealed class RouteRunner(
             {
                 try
                 {
-                    IReadOnlyList<RouteDefinition> definitions = await LoadAsync(stoppingToken);
+                    IReadOnlyList<SourceDefinition> definitions = await LoadAsync(stoppingToken);
                     await ApplyAsync(definitions);
                 }
                 catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
@@ -63,15 +64,15 @@ public sealed class RouteRunner(
         }
     }
 
-    /// <summary>Loads every route with its source and targets. Routes whose references vanished meanwhile are skipped.</summary>
-    private async Task<IReadOnlyList<RouteDefinition>> LoadAsync(CancellationToken cancellationToken)
+    /// <summary>Loads every data source that is in a route, with the targets of its routes. Routes whose references vanished meanwhile are skipped.</summary>
+    private async Task<IReadOnlyList<SourceDefinition>> LoadAsync(CancellationToken cancellationToken)
     {
         await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
         IAppDbContext db = scope.ServiceProvider.GetRequiredService<IAppDbContext>();
 
         List<Route> routes = await db.Routes.AsNoTracking().ToListAsync(cancellationToken);
 
-        DataSourceId[] sourceIds = [.. routes.Select(r => r.SourceId).Distinct()];
+        DataSourceId[] sourceIds = [.. routes.SelectMany(r => r.Sources).Select(s => s.SourceId).Distinct()];
         DataTargetId[] targetIds = [.. routes.SelectMany(r => r.Targets).Select(t => t.TargetId).Distinct()];
 
         Dictionary<DataSourceId, DataSource> sources = await db
@@ -83,58 +84,47 @@ public sealed class RouteRunner(
             .Where(t => targetIds.Contains(t.Id))
             .ToDictionaryAsync(t => t.Id, cancellationToken);
 
-        List<RouteDefinition> definitions = new(routes.Count);
-
-        foreach (Route route in routes)
-        {
-            if (
-                sources.TryGetValue(route.SourceId, out DataSource? source)
-                && route.Targets.All(t => targets.ContainsKey(t.TargetId))
-            )
-            {
-                definitions.Add(
-                    new RouteDefinition(route, source, [.. route.Targets.Select(t => targets[t.TargetId])])
-                );
-            }
-        }
-
-        return definitions;
+        return SourceDefinition.Group(routes, sources, targets);
     }
 
     /// <summary>
     /// Makes exactly <paramref name="definitions"/> run: starts new ones, stops missing ones and restarts changed ones.
     /// </summary>
-    internal async Task ApplyAsync(IReadOnlyCollection<RouteDefinition> definitions)
+    internal async Task ApplyAsync(IReadOnlyCollection<SourceDefinition> definitions)
     {
-        Dictionary<RouteId, RouteDefinition> wanted = definitions.ToDictionary(d => d.Route.Id);
+        Dictionary<DataSourceId, SourceDefinition> wanted = definitions.ToDictionary(d => d.Source.Id);
         List<Task> stopping = [];
 
-        foreach ((RouteId id, RouteRun run) in _runs.ToList())
+        foreach ((DataSourceId id, SourceRun run) in _runs.ToList())
         {
-            if (!wanted.TryGetValue(id, out RouteDefinition? definition) || definition.Revision != run.Revision)
+            if (!wanted.TryGetValue(id, out SourceDefinition? definition) || definition.Revision != run.Revision)
             {
                 _runs.Remove(id);
                 stopping.Add(run.StopAsync());
                 logger.LogInformation(
                     definition is null
-                        ? "Stopping route {RouteName}."
-                        : "Stopping route {RouteName} to apply its new configuration.",
-                    run.Definition.Route.Name
+                        ? "Stopping data source {SourceName}."
+                        : "Stopping data source {SourceName} to apply its new configuration.",
+                    run.Definition.Source.Name
                 );
             }
         }
 
-        // Stopped first, so a restarted route never runs twice at the same time.
+        // Stopped first, so a restarted source never runs twice at the same time.
         await Task.WhenAll(stopping);
 
-        foreach (RouteDefinition definition in wanted.Values)
+        foreach (SourceDefinition definition in wanted.Values)
         {
-            if (!_runs.ContainsKey(definition.Route.Id))
+            if (!_runs.ContainsKey(definition.Source.Id))
             {
-                logger.LogInformation("Starting route {RouteName}.", definition.Route.Name);
+                logger.LogInformation(
+                    "Starting data source {SourceName} (routes {RouteNames}).",
+                    definition.Source.Name,
+                    string.Join(", ", definition.RouteNames)
+                );
                 _runs.Add(
-                    definition.Route.Id,
-                    RouteRun.Start(definition, connectorProvider, publisherProvider, _options, logger)
+                    definition.Source.Id,
+                    SourceRun.Start(definition, connectorProvider, publisherProvider, _options, logger)
                 );
             }
         }

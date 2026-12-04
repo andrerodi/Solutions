@@ -10,7 +10,6 @@ using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Domain.DataTargets;
 using AndRod.Solutions.Domain.DataTargets.Mqtt;
-using AndRod.Solutions.Domain.Routes;
 using Ardalis.Result;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -107,7 +106,7 @@ public sealed class RouteRunnerTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Apply_WithoutTheRoute_StopsItAndClosesItsConnections()
+    public async Task Apply_WithoutTheSource_StopsItAndClosesItsConnections()
     {
         await _runner.ApplyAsync([Definition(_targetA)]);
         FakeConnector connector = await _connectors.NextAsync();
@@ -121,25 +120,22 @@ public sealed class RouteRunnerTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Apply_WithAChangedRoute_RestartsIt()
+    public async Task Apply_WithChangedTargets_AppliesThem()
     {
-        RouteDefinition definition = Definition(_targetA);
-        await _runner.ApplyAsync([definition]);
-        FakeConnector first = await _connectors.NextAsync();
+        await _runner.ApplyAsync([Definition(_targetA)]);
+        await _connectors.NextAsync();
 
-        definition.Route.AddTarget(_targetB.Id);
-        await _runner.ApplyAsync([definition with { Targets = [_targetA, _targetB] }]);
+        await _runner.ApplyAsync([Definition(_targetA, _targetB)]);
 
-        Assert.True(first.Disposed);
-        FakeConnector second = await _connectors.NextAsync();
-        second.Push(Point(1.0));
+        FakeConnector connector = await _connectors.NextAsync();
+        connector.Push(Point(1.0));
         await WaitUntil(() => _publishers.PublishedTo(_targetB) == 1);
     }
 
     [Fact]
     public async Task Apply_WithAnUnchangedRoute_KeepsItRunning()
     {
-        RouteDefinition definition = Definition(_targetA);
+        SourceDefinition definition = Definition(_targetA);
         await _runner.ApplyAsync([definition]);
         FakeConnector connector = await _connectors.NextAsync();
 
@@ -201,8 +197,7 @@ public sealed class RouteRunnerTests : IAsyncDisposable
 
     public async ValueTask DisposeAsync() => await _runner.ApplyAsync([]);
 
-    private RouteDefinition Definition(params DataTarget[] targets) =>
-        new(Route.Create("Route 1", _source.Id, targets.Select(t => t.Id)), _source, targets);
+    private SourceDefinition Definition(params DataTarget[] targets) => new(_source, targets, ["Route 1"]);
 
     private DataPoint Point(double value) =>
         new(

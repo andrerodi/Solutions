@@ -19,9 +19,9 @@ internal sealed class GetDataSourcesQueryHandler(IAppDbContext db)
         List<DataSource> sources = await db.DataSources.AsNoTracking().ToListAsync(cancellationToken);
         var routes = await db
             .Routes.AsNoTracking()
-            .Select(r => new { r.SourceId, r.Name })
+            .SelectMany(r => r.Sources.Select(s => new { s.SourceId, RouteName = r.Name }))
             .ToListAsync(cancellationToken);
-        ILookup<DataSourceId, string> routeNames = routes.ToLookup(r => r.SourceId, r => r.Name);
+        ILookup<DataSourceId, string> routeNames = routes.ToLookup(r => r.SourceId, r => r.RouteName);
 
         return
         [

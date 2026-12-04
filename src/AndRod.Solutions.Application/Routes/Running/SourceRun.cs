@@ -9,14 +9,14 @@ using Microsoft.Extensions.Logging;
 namespace AndRod.Solutions.Application.Routes.Running;
 
 /// <summary>
-/// One running <see cref="RouteDefinition"/>: subscribes to the source and publishes every value to each target.
+/// One running <see cref="SourceDefinition"/>: subscribes to the source and publishes every value to each target of its routes.
 /// </summary>
 /// <remarks>
 /// Each target has a buffer and a loop of its own, so a target that is down or slow neither blocks the source
 /// nor the other targets; its buffer drops the oldest values when full. Connections that fail or are lost are
 /// retried with a growing delay until the run is stopped.
 /// </remarks>
-internal sealed class RouteRun
+internal sealed class SourceRun
 {
     private readonly DataSourceConnectorProvider _connectorProvider;
     private readonly DataTargetPublisherProvider _publisherProvider;
@@ -26,8 +26,8 @@ internal sealed class RouteRun
     private readonly TargetOutput[] _outputs;
     private Task _running = Task.CompletedTask;
 
-    private RouteRun(
-        RouteDefinition definition,
+    private SourceRun(
+        SourceDefinition definition,
         DataSourceConnectorProvider connectorProvider,
         DataTargetPublisherProvider publisherProvider,
         RouteRunnerOptions options,
@@ -43,22 +43,24 @@ internal sealed class RouteRun
         _outputs = [.. definition.Targets.Select(t => new TargetOutput(t, options.BufferCapacity))];
     }
 
-    public RouteDefinition Definition { get; }
+    public SourceDefinition Definition { get; }
 
-    /// <summary>The <see cref="RouteDefinition.Revision"/> this run was started with.</summary>
+    /// <summary>The <see cref="SourceDefinition.Revision"/> this run was started with.</summary>
     public string Revision { get; }
 
-    private string RouteName => Definition.Route.Name;
+    private string SourceName => Definition.Source.Name;
 
-    public static RouteRun Start(
-        RouteDefinition definition,
+    private string RouteNames => string.Join(", ", Definition.RouteNames);
+
+    public static SourceRun Start(
+        SourceDefinition definition,
         DataSourceConnectorProvider connectorProvider,
         DataTargetPublisherProvider publisherProvider,
         RouteRunnerOptions options,
         ILogger logger
     )
     {
-        RouteRun run = new(definition, connectorProvider, publisherProvider, options, logger);
+        SourceRun run = new(definition, connectorProvider, publisherProvider, options, logger);
         run._running = Task.WhenAll([
             Task.Run(() => run.ReadSourceAsync(run._stopping.Token)),
             .. run._outputs.Select(o => Task.Run(() => run.PublishAsync(o, run._stopping.Token))),
@@ -77,7 +79,7 @@ internal sealed class RouteRun
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Route {RouteName} failed while stopping.", RouteName);
+            _logger.LogError(ex, "Data source {SourceName} (routes {RouteNames}) failed while stopping.", SourceName, RouteNames);
         }
 
         _stopping.Dispose();
@@ -98,9 +100,9 @@ internal sealed class RouteRun
                 {
                     // Not transient: retried only when the route or source changes.
                     _logger.LogError(
-                        "Route {RouteName} cannot read from data source {SourceName}: {Errors}",
-                        RouteName,
-                        Definition.Source.Name,
+                        "Data source {SourceName} (routes {RouteNames}) cannot be read: {Errors}",
+                        SourceName,
+                        RouteNames,
                         string.Join(" ", created.Errors)
                     );
                     return;
@@ -112,9 +114,9 @@ internal sealed class RouteRun
                 if (connected.IsSuccess)
                 {
                     _logger.LogInformation(
-                        "Route {RouteName} is reading from data source {SourceName}.",
-                        RouteName,
-                        Definition.Source.Name
+                        "Data source {SourceName} (routes {RouteNames}) is being read.",
+                        SourceName,
+                        RouteNames
                     );
 
                     await foreach (DataPoint point in connector.SubscribeAsync(stopping))
@@ -132,17 +134,17 @@ internal sealed class RouteRun
                     }
 
                     _logger.LogWarning(
-                        "Route {RouteName} lost the connection to data source {SourceName}; reconnecting.",
-                        RouteName,
-                        Definition.Source.Name
+                        "Data source {SourceName} (routes {RouteNames}) lost the connection; reconnecting.",
+                        SourceName,
+                        RouteNames
                     );
                 }
                 else
                 {
                     _logger.LogWarning(
-                        "Route {RouteName} could not connect to data source {SourceName}: {Errors}",
-                        RouteName,
-                        Definition.Source.Name,
+                        "Data source {SourceName} (routes {RouteNames}) could not connect: {Errors}",
+                        SourceName,
+                        RouteNames,
                         string.Join(" ", connected.Errors)
                     );
                 }
@@ -155,9 +157,9 @@ internal sealed class RouteRun
             {
                 _logger.LogWarning(
                     ex,
-                    "Route {RouteName} failed reading from data source {SourceName}; reconnecting.",
-                    RouteName,
-                    Definition.Source.Name
+                    "Data source {SourceName} (routes {RouteNames}) failed while reading; reconnecting.",
+                    SourceName,
+                    RouteNames
                 );
             }
 
@@ -184,8 +186,9 @@ internal sealed class RouteRun
                 // Not transient: retried only when the route or target changes. Values for it are dropped.
                 output.Buffer.Writer.TryComplete();
                 _logger.LogError(
-                    "Route {RouteName} cannot publish to data target {TargetName}: {Errors}",
-                    RouteName,
+                    "Data source {SourceName} (routes {RouteNames}) cannot publish to data target {TargetName}: {Errors}",
+                    SourceName,
+                    RouteNames,
                     target.Name,
                     string.Join(" ", created.Errors)
                 );
@@ -219,8 +222,9 @@ internal sealed class RouteRun
                 {
                     failing = false;
                     _logger.LogInformation(
-                        "Route {RouteName} is publishing to data target {TargetName} again; up to {Dropped} values were dropped meanwhile.",
-                        RouteName,
+                        "Data source {SourceName} (routes {RouteNames}) is publishing to data target {TargetName} again; up to {Dropped} values were dropped meanwhile.",
+                        SourceName,
+                    RouteNames,
                         target.Name,
                         output.TakeDroppedCount()
                     );
@@ -235,8 +239,9 @@ internal sealed class RouteRun
                         // Logged once per outage, not per batch.
                         failing = true;
                         _logger.LogWarning(
-                            "Route {RouteName} could not publish to data target {TargetName}: {Errors}",
-                            RouteName,
+                            "Data source {SourceName} (routes {RouteNames}) could not publish to data target {TargetName}: {Errors}",
+                            SourceName,
+                    RouteNames,
                             target.Name,
                             string.Join(" ", published.Errors)
                         );
@@ -255,8 +260,9 @@ internal sealed class RouteRun
             // Publishers report failures as results; an exception is a bug, so this target stops until the route changes.
             _logger.LogError(
                 ex,
-                "Route {RouteName} stopped publishing to data target {TargetName}.",
-                RouteName,
+                "Data source {SourceName} (routes {RouteNames}) stopped publishing to data target {TargetName}.",
+                SourceName,
+                    RouteNames,
                 target.Name
             );
             output.Buffer.Writer.TryComplete();
@@ -276,16 +282,18 @@ internal sealed class RouteRun
             if (connected.IsSuccess)
             {
                 _logger.LogInformation(
-                    "Route {RouteName} is publishing to data target {TargetName}.",
-                    RouteName,
+                    "Data source {SourceName} (routes {RouteNames}) is publishing to data target {TargetName}.",
+                    SourceName,
+                    RouteNames,
                     target.Name
                 );
                 return true;
             }
 
             _logger.LogWarning(
-                "Route {RouteName} could not connect to data target {TargetName}: {Errors}",
-                RouteName,
+                "Data source {SourceName} (routes {RouteNames}) could not connect to data target {TargetName}: {Errors}",
+                SourceName,
+                    RouteNames,
                 target.Name,
                 string.Join(" ", connected.Errors)
             );

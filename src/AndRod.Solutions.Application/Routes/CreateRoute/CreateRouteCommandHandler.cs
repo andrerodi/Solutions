@@ -23,7 +23,7 @@ internal sealed class CreateRouteCommandHandler(IAppDbContext db, IValidator<Rou
 
         Result references = await RouteReferences.CheckExistAsync(
             db,
-            command.SourceId,
+            command.SourceIds,
             command.TargetIds,
             cancellationToken
         );
@@ -33,7 +33,7 @@ internal sealed class CreateRouteCommandHandler(IAppDbContext db, IValidator<Rou
             return references;
         }
 
-        Route route = Route.Create(name, command.SourceId, command.TargetIds);
+        Route route = Route.Create(name, command.SourceIds, command.TargetIds);
 
         ValidationResult validation = await validator.ValidateAsync(route, cancellationToken);
 

@@ -12,10 +12,12 @@ public sealed record GetRoutesQuery : IQuery<IReadOnlyList<RouteSummary>>;
 public sealed record RouteSummary(
     RouteId Id,
     string Name,
-    DataSourceId SourceId,
-    string SourceName,
+    IReadOnlyList<RouteSourceSummary> Sources,
     IReadOnlyList<RouteTargetSummary> Targets
 );
 
 /// <summary>A data target a route sends to.</summary>
 public sealed record RouteTargetSummary(DataTargetId Id, string Name);
+
+/// <summary>A data source a route reads from.</summary>
+public sealed record RouteSourceSummary(DataSourceId Id, string Name);
