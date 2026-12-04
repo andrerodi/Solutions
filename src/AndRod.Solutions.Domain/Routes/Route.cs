@@ -21,10 +21,10 @@ public readonly partial struct RouteId : IStronglyTypedId<RouteId, Guid>
 }
 
 /// <summary>
-/// Sends everything read from one <see cref="DataSource"/> to one or more <see cref="DataTarget"/>s.
+/// Sends everything read from its <see cref="DataSource"/>s to one or more <see cref="DataTarget"/>s.
 /// </summary>
 /// <remarks>
-/// Source and targets are separate aggregates and are referenced by id only. Whether they exist is
+/// Sources and targets are separate aggregates and are referenced by id only. Whether they exist is
 /// checked by the application layer when the route is created or changed, and enforced by foreign keys
 /// in the database.
 /// </remarks>
@@ -34,18 +34,19 @@ public sealed class Route : AggregateRoot<RouteId>
     private Route() { } // EF
 #pragma warning restore CS8618
 
-    private Route(string name, DataSourceId sourceId)
+    private Route(string name)
         : base(RouteId.New())
     {
         Name = name;
-        SourceId = sourceId;
     }
 
     /// <summary>The unique name of the route.</summary>
     public string Name { get; private set; }
 
-    /// <summary>The data source whose values this route forwards.</summary>
-    public DataSourceId SourceId { get; private set; }
+    private readonly List<RouteSource> _sources = [];
+
+    /// <summary>The data sources whose values this route forwards.</summary>
+    public IReadOnlyCollection<RouteSource> Sources => _sources.AsReadOnly();
 
     private readonly List<RouteTarget> _targets = [];
 
@@ -53,15 +54,25 @@ public sealed class Route : AggregateRoot<RouteId>
     public IReadOnlyCollection<RouteTarget> Targets => _targets.AsReadOnly();
 
     /// <summary>
-    /// Creates a route from <paramref name="sourceId"/> to <paramref name="targetIds"/>.
-    /// Duplicate target ids are ignored.
+    /// Creates a route from <paramref name="sourceIds"/> to <paramref name="targetIds"/>.
+    /// Duplicate source and target ids are ignored.
     /// </summary>
-    public static Route Create(string name, DataSourceId sourceId, IEnumerable<DataTargetId> targetIds)
+    public static Route Create(
+        string name,
+        IEnumerable<DataSourceId> sourceIds,
+        IEnumerable<DataTargetId> targetIds
+    )
     {
         ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(sourceIds);
         ArgumentNullException.ThrowIfNull(targetIds);
 
-        Route route = new(name, sourceId);
+        Route route = new(name);
+
+        foreach (DataSourceId sourceId in sourceIds)
+        {
+            route.AddSource(sourceId);
+        }
 
         foreach (DataTargetId targetId in targetIds)
         {
@@ -79,17 +90,48 @@ public sealed class Route : AggregateRoot<RouteId>
         Name = name;
     }
 
-    /// <summary>Reads from another data source. Whether it exists is checked by the application layer.</summary>
-    public void ChangeSource(DataSourceId sourceId)
+    /// <summary>
+    /// Reads from exactly <paramref name="sourceIds"/>: adds the missing sources and removes the others.
+    /// Sources that stay keep their identity. Whether they exist is checked by the application layer.
+    /// </summary>
+    public void SetSources(IEnumerable<DataSourceId> sourceIds)
     {
-        if (SourceId == sourceId)
+        ArgumentNullException.ThrowIfNull(sourceIds);
+
+        HashSet<DataSourceId> wanted = [.. sourceIds];
+
+        foreach (DataSourceId removed in _sources.Select(x => x.SourceId).Where(id => !wanted.Contains(id)).ToList())
+        {
+            RemoveSource(removed);
+        }
+
+        foreach (DataSourceId sourceId in wanted)
+        {
+            AddSource(sourceId);
+        }
+    }
+
+    /// <summary>Adds a source. Does nothing if the route already reads from it.</summary>
+    public void AddSource(DataSourceId sourceId)
+    {
+        if (_sources.Any(x => x.SourceId == sourceId))
         {
             return;
         }
 
-        DataSourceId previous = SourceId;
-        SourceId = sourceId;
-        RaiseDomainEvent(new RouteSourceChangedDomainEvent(Id, previous, sourceId));
+        _sources.Add(RouteSource.Create(sourceId));
+        RaiseDomainEvent(new RouteSourceAddedDomainEvent(Id, sourceId));
+    }
+
+    /// <summary>Removes a source. Does nothing if the route does not read from it.</summary>
+    public void RemoveSource(DataSourceId sourceId)
+    {
+        RouteSource? source = _sources.Find(x => x.SourceId == sourceId);
+
+        if (source is not null && _sources.Remove(source))
+        {
+            RaiseDomainEvent(new RouteSourceRemovedDomainEvent(Id, sourceId));
+        }
     }
 
     /// <summary>
@@ -151,7 +193,9 @@ internal sealed class RouteValidator : AbstractValidator<Route>
             .MaximumLength(100)
             .WithMessage("Route name must not exceed 100 characters.");
 
-        RuleFor(x => x.SourceId).Must(id => id.IsInitialized()).WithMessage("Route source is required.");
+        RuleFor(x => x.Sources).NotEmpty().WithMessage("Route must have at least one source.");
+
+        RuleForEach(x => x.Sources).SetValidator(RouteSourceValidator.Instance);
 
         RuleFor(x => x.Targets).NotEmpty().WithMessage("Route must have at least one target.");
 
@@ -159,12 +203,11 @@ internal sealed class RouteValidator : AbstractValidator<Route>
     }
 }
 
-/// <summary>Raised when a <see cref="Route"/> reads from another <see cref="DataSource"/>.</summary>
-public sealed record RouteSourceChangedDomainEvent(
-    RouteId RouteId,
-    DataSourceId PreviousSourceId,
-    DataSourceId SourceId
-) : DomainEvent;
+/// <summary>Raised when a <see cref="Route"/> starts reading from a <see cref="DataSource"/>.</summary>
+public sealed record RouteSourceAddedDomainEvent(RouteId RouteId, DataSourceId SourceId) : DomainEvent;
+
+/// <summary>Raised when a <see cref="Route"/> stops reading from a <see cref="DataSource"/>.</summary>
+public sealed record RouteSourceRemovedDomainEvent(RouteId RouteId, DataSourceId SourceId) : DomainEvent;
 
 /// <summary>Raised when a <see cref="Route"/> starts sending to a <see cref="DataTarget"/>.</summary>
 public sealed record RouteTargetAddedDomainEvent(RouteId RouteId, DataTargetId TargetId) : DomainEvent;
