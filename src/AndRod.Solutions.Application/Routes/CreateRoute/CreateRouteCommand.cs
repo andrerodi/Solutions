@@ -7,10 +7,13 @@ using Mediator;
 
 namespace AndRod.Solutions.Application.Routes.CreateRoute;
 
-/// <summary>Creates a <see cref="Route"/> that sends the values of one data source to one or more data targets.</summary>
+/// <summary>Creates a <see cref="Route"/> that sends the values of one or more data sources to one or more data targets.</summary>
 /// <returns>The id of the new route.</returns>
-public sealed record CreateRouteCommand(string Name, DataSourceId SourceId, IReadOnlyCollection<DataTargetId> TargetIds)
-    : ICommand<Result<RouteId>>;
+public sealed record CreateRouteCommand(
+    string Name,
+    IReadOnlyCollection<DataSourceId> SourceIds,
+    IReadOnlyCollection<DataTargetId> TargetIds
+) : ICommand<Result<RouteId>>;
 
 /// <summary>
 /// Checks the request itself before the handler touches the database. Rules about the route
@@ -22,7 +25,9 @@ internal sealed class CreateRouteCommandValidator : AbstractValidator<CreateRout
     {
         RuleFor(x => x.Name).NotEmpty().WithMessage("Route name must not be empty.");
 
-        RuleFor(x => x.SourceId).Must(id => id.IsInitialized()).WithMessage("Route source is required.");
+        RuleFor(x => x.SourceIds).NotEmpty().WithMessage("Route must have at least one source.");
+
+        RuleForEach(x => x.SourceIds).Must(id => id.IsInitialized()).WithMessage("Route source is required.");
 
         RuleFor(x => x.TargetIds).NotEmpty().WithMessage("Route must have at least one target.");
 

@@ -30,7 +30,7 @@ internal sealed class UpdateRouteCommandHandler(IAppDbContext db, IValidator<Rou
 
         Result references = await RouteReferences.CheckExistAsync(
             db,
-            command.SourceId,
+            command.SourceIds,
             command.TargetIds,
             cancellationToken
         );
@@ -42,7 +42,7 @@ internal sealed class UpdateRouteCommandHandler(IAppDbContext db, IValidator<Rou
 
         db.ExpectVersion(route, command.Version);
         route.Rename(name);
-        route.ChangeSource(command.SourceId);
+        route.SetSources(command.SourceIds);
         route.SetTargets(command.TargetIds);
 
         ValidationResult validation = await validator.ValidateAsync(route, cancellationToken);

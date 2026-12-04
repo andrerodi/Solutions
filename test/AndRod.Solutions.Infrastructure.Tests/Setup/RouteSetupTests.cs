@@ -3,6 +3,7 @@ using AndRod.Solutions.Application.Routes.GetRoute;
 using AndRod.Solutions.Application.Routes.GetRoutes;
 using AndRod.Solutions.Application.Routes.UpdateRoute;
 using AndRod.Solutions.Base.Domain.ValueObjects;
+using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Domain.DataTargets;
 using AndRod.Solutions.Domain.DataTargets.Mqtt;
@@ -24,7 +25,7 @@ public sealed class RouteSetupTests : IAsyncDisposable
 
     public RouteSetupTests()
     {
-        _route = Route.Create("Line 1 to A", _line1.Id, [_a.Id]);
+        _route = Route.Create("Line 1 to A", [_line1.Id], [_a.Id]);
         _host.Seed(_line1, _line2, _a, _b, _route);
     }
 
@@ -45,18 +46,22 @@ public sealed class RouteSetupTests : IAsyncDisposable
     private async Task<RouteDetails> DetailsAsync() => (await _host.QueryAsync(new GetRouteQuery(_route.Id))).Value;
 
     [Fact]
-    public async Task Update_ChangesNameSourceAndTargets()
+    public async Task Update_ChangesNameSourcesAndTargets()
     {
         RouteDetails details = await DetailsAsync();
 
         Result updated = await _host.SendAsync(
-            new UpdateRouteCommand(_route.Id, details.Version, "Line 2 to B", _line2.Id, [_b.Id])
+            new UpdateRouteCommand(_route.Id, details.Version, "Line 2 to B", [_line1.Id, _line2.Id], [_b.Id])
         );
 
         Assert.True(updated.IsSuccess, string.Join("; ", updated.Errors));
         RouteSummary summary = Assert.Single(await _host.QueryAsync(new GetRoutesQuery()));
         Assert.Equal("Line 2 to B", summary.Name);
-        Assert.Equal("Line 2", summary.SourceName);
+        Assert.Equal(["Line 1", "Line 2"], summary.Sources.Select(x => x.Name));
+        Assert.Equal(
+            new HashSet<DataSourceId> { _line1.Id, _line2.Id },
+            (await DetailsAsync()).SourceIds.ToHashSet()
+        );
         Assert.Equal(["Broker B"], summary.Targets.Select(t => t.Name));
     }
 
@@ -68,7 +73,7 @@ public sealed class RouteSetupTests : IAsyncDisposable
         RouteTargetId kept = _route.Targets.Single().Id;
 
         await _host.SendAsync(
-            new UpdateRouteCommand(_route.Id, details.Version, "Line 1 to A", _line1.Id, [_a.Id, _b.Id])
+            new UpdateRouteCommand(_route.Id, details.Version, "Line 1 to A", [_line1.Id], [_a.Id, _b.Id])
         );
 
         await using AppDbContext db = _host.Db.CreateContext();
@@ -78,12 +83,36 @@ public sealed class RouteSetupTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Update_NoSources_IsInvalid()
+    {
+        RouteDetails details = await DetailsAsync();
+
+        Result updated = await _host.SendAsync(
+            new UpdateRouteCommand(_route.Id, details.Version, "Line 1 to A", [], [_a.Id])
+        );
+
+        Assert.Equal(ResultStatus.Invalid, updated.Status);
+    }
+
+    [Fact]
+    public async Task Update_UnknownSource_IsNotFound()
+    {
+        RouteDetails details = await DetailsAsync();
+
+        Result updated = await _host.SendAsync(
+            new UpdateRouteCommand(_route.Id, details.Version, "Line 1 to A", [DataSourceId.New()], [_a.Id])
+        );
+
+        Assert.Equal(ResultStatus.NotFound, updated.Status);
+    }
+
+    [Fact]
     public async Task Update_NoTargets_IsInvalid()
     {
         RouteDetails details = await DetailsAsync();
 
         Result updated = await _host.SendAsync(
-            new UpdateRouteCommand(_route.Id, details.Version, "Line 1 to A", _line1.Id, [])
+            new UpdateRouteCommand(_route.Id, details.Version, "Line 1 to A", [_line1.Id], [])
         );
 
         Assert.Equal(ResultStatus.Invalid, updated.Status);
@@ -95,7 +124,7 @@ public sealed class RouteSetupTests : IAsyncDisposable
         RouteDetails details = await DetailsAsync();
 
         Result updated = await _host.SendAsync(
-            new UpdateRouteCommand(_route.Id, details.Version, "Line 1 to A", _line1.Id, [DataTargetId.New()])
+            new UpdateRouteCommand(_route.Id, details.Version, "Line 1 to A", [_line1.Id], [DataTargetId.New()])
         );
 
         Assert.Equal(ResultStatus.NotFound, updated.Status);
@@ -105,10 +134,10 @@ public sealed class RouteSetupTests : IAsyncDisposable
     public async Task Update_StaleVersion_IsConflict()
     {
         long staleVersion = (await DetailsAsync()).Version;
-        await _host.SendAsync(new UpdateRouteCommand(_route.Id, staleVersion, "Renamed", _line1.Id, [_a.Id]));
+        await _host.SendAsync(new UpdateRouteCommand(_route.Id, staleVersion, "Renamed", [_line1.Id], [_a.Id]));
 
         Result updated = await _host.SendAsync(
-            new UpdateRouteCommand(_route.Id, staleVersion, "Again", _line1.Id, [_a.Id])
+            new UpdateRouteCommand(_route.Id, staleVersion, "Again", [_line1.Id], [_a.Id])
         );
 
         Assert.Equal(ResultStatus.Conflict, updated.Status);

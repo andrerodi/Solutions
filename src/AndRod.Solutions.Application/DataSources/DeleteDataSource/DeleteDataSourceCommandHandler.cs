@@ -22,7 +22,7 @@ internal sealed class DeleteDataSourceCommandHandler(IAppDbContext db)
             "Data source",
             source.Name,
             () => db.DataSources.Remove(source),
-            ct => db.Routes.Where(r => r.SourceId == command.Id).Select(r => r.Name).ToListAsync(ct),
+            ct => db.Routes.Where(r => r.Sources.Any(s => s.SourceId == command.Id)).Select(r => r.Name).ToListAsync(ct),
             cancellationToken
         );
     }

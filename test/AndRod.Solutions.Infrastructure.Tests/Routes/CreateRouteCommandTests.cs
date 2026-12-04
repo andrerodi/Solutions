@@ -82,20 +82,20 @@ public sealed class CreateRouteCommandTests : IAsyncDisposable
     [Fact]
     public async Task ValidCommand_StoresRouteAndReturnsItsId()
     {
-        Result<RouteId> result = await SendAsync(new("Line 1 to broker", _sourceId, [_targetId]));
+        Result<RouteId> result = await SendAsync(new("Line 1 to broker", [_sourceId], [_targetId]));
 
         Assert.True(result.IsSuccess);
         await using AppDbContext db = _db.CreateContext();
         Route stored = await db.Routes.SingleAsync(r => r.Id == result.Value, Ct);
         Assert.Equal("Line 1 to broker", stored.Name);
-        Assert.Equal(_sourceId, stored.SourceId);
+        Assert.Equal([_sourceId], stored.Sources.Select(x => x.SourceId));
         Assert.Equal([_targetId], stored.Targets.Select(t => t.TargetId));
     }
 
     [Fact]
     public async Task InvalidCommand_IsRejectedByPipeline()
     {
-        Result<RouteId> result = await SendAsync(new("", _sourceId, []));
+        Result<RouteId> result = await SendAsync(new("", [_sourceId], []));
 
         Assert.Equal(ResultStatus.Invalid, result.Status);
         Assert.Contains(result.ValidationErrors, e => e.ErrorMessage == "Route name must not be empty.");
@@ -105,7 +105,7 @@ public sealed class CreateRouteCommandTests : IAsyncDisposable
     [Fact]
     public async Task NameRejectedByDomainValidator_ReturnsInvalidAndStoresNothing()
     {
-        Result<RouteId> result = await SendAsync(new("ab", _sourceId, [_targetId]));
+        Result<RouteId> result = await SendAsync(new("ab", [_sourceId], [_targetId]));
 
         Assert.Equal(ResultStatus.Invalid, result.Status);
         Assert.Contains(result.ValidationErrors, e =>
@@ -118,9 +118,9 @@ public sealed class CreateRouteCommandTests : IAsyncDisposable
     [Fact]
     public async Task ExistingName_ReturnsConflict()
     {
-        await SendAsync(new("Line 1 to broker", _sourceId, [_targetId]));
+        await SendAsync(new("Line 1 to broker", [_sourceId], [_targetId]));
 
-        Result<RouteId> result = await SendAsync(new("Line 1 to broker", _sourceId, [_targetId]));
+        Result<RouteId> result = await SendAsync(new("Line 1 to broker", [_sourceId], [_targetId]));
 
         Assert.Equal(ResultStatus.Conflict, result.Status);
     }
@@ -135,7 +135,7 @@ public sealed class CreateRouteCommandTests : IAsyncDisposable
             {
                 using AppDbContext other = _db.CreateContext();
                 other.Database.UseTransaction(context.Database.CurrentTransaction?.GetDbTransaction());
-                other.Routes.Add(Route.Create("Line 1 to broker", _sourceId, [_targetId]));
+                other.Routes.Add(Route.Create("Line 1 to broker", [_sourceId], [_targetId]));
                 other.SaveChanges();
             })
         );
@@ -146,7 +146,7 @@ public sealed class CreateRouteCommandTests : IAsyncDisposable
 
         Result<RouteId> result = await provider
             .GetRequiredService<IMediator>()
-            .Send(new CreateRouteCommand("Line 1 to broker", _sourceId, [_targetId]), Ct);
+            .Send(new CreateRouteCommand("Line 1 to broker", [_sourceId], [_targetId]), Ct);
 
         Assert.Equal(ResultStatus.Conflict, result.Status);
     }
@@ -170,7 +170,7 @@ public sealed class CreateRouteCommandTests : IAsyncDisposable
     [Fact]
     public async Task UnknownSource_ReturnsNotFound()
     {
-        Result<RouteId> result = await SendAsync(new("Line 1", DataSourceId.New(), [_targetId]));
+        Result<RouteId> result = await SendAsync(new("Line 1", [DataSourceId.New()], [_targetId]));
 
         Assert.Equal(ResultStatus.NotFound, result.Status);
     }
@@ -180,9 +180,24 @@ public sealed class CreateRouteCommandTests : IAsyncDisposable
     {
         DataTargetId missing = DataTargetId.New();
 
-        Result<RouteId> result = await SendAsync(new("Line 1", _sourceId, [_targetId, missing, missing]));
+        Result<RouteId> result = await SendAsync(new("Line 1", [_sourceId], [_targetId, missing, missing]));
 
         Assert.Equal(ResultStatus.NotFound, result.Status);
         Assert.Equal([$"Data target '{missing}' does not exist."], result.Errors);
+    }
+
+    [Fact]
+    public async Task UnknownSources_ReturnsNotFoundNamingEach()
+    {
+        DataSourceId first = DataSourceId.New();
+        DataSourceId second = DataSourceId.New();
+
+        Result<RouteId> result = await SendAsync(new("Line 1", [first, second, first], [_targetId]));
+
+        Assert.Equal(ResultStatus.NotFound, result.Status);
+        Assert.Equal(
+            [$"Data source '{first}' does not exist.", $"Data source '{second}' does not exist."],
+            result.Errors
+        );
     }
 }

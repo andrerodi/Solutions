@@ -6,6 +6,7 @@ using AndRod.Solutions.Application.DataSources.OpcUa.CreateOpcUaDataSource;
 using AndRod.Solutions.Application.DataSources.OpcUa.GetOpcUaDataSource;
 using AndRod.Solutions.Application.DataSources.OpcUa.UpdateOpcUaDataSource;
 using AndRod.Solutions.Application.DataSources.RemoveDataSourceVariable;
+using AndRod.Solutions.Base.Domain.ValueObjects;
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Domain.DataTargets.Mqtt;
@@ -308,7 +309,7 @@ public sealed class DataSourceSetupTests : IAsyncDisposable
             "Broker",
             MqttDataTargetConfiguration.Create(new Uri("mqtt://broker"), [MqttTopicLevel.Path])
         );
-        _host.Seed(target, Route.Create("Line 1 to broker", id, [target.Id]));
+        _host.Seed(target, Route.Create("Line 1 to broker", [id], [target.Id]));
 
         Result deleted = await _host.SendAsync(new DeleteDataSourceCommand(id));
 
@@ -333,12 +334,52 @@ public sealed class DataSourceSetupTests : IAsyncDisposable
             "Broker",
             MqttDataTargetConfiguration.Create(new Uri("mqtt://broker"), [MqttTopicLevel.Path])
         );
-        _host.Seed(target, Route.Create("Line 1 to broker", id, [target.Id]));
+        _host.Seed(target, Route.Create("Line 1 to broker", [id], [target.Id]));
 
         DataSourceSummary summary = Assert.Single(await _host.QueryAsync(new GetDataSourcesQuery()));
 
         Assert.Equal("OPC UA", summary.Kind);
         Assert.Equal(2, summary.VariableCount);
         Assert.Equal(["Line 1 to broker"], summary.RouteNames);
+    }
+
+    [Fact]
+    public async Task Delete_UsedAsSecondSourceOfRoute_IsConflictNamingTheRoute()
+    {
+        DataSourceId id = (await CreateAsync()).Value;
+        OpcUaDataSource first = OpcUaDataSource.Create(
+            "First",
+            OpcUaDataSourceConfiguration.Create(new Uri("opc.tcp://plc:4840"), "None", "anonymous", Secret.Empty)
+        );
+        MqttDataTarget target = MqttDataTarget.Create(
+            "Broker",
+            MqttDataTargetConfiguration.Create(new Uri("mqtt://broker"), [MqttTopicLevel.Path])
+        );
+        _host.Seed(first, target, Route.Create("Two sources", [first.Id, id], [target.Id]));
+
+        Result deleted = await _host.SendAsync(new DeleteDataSourceCommand(id));
+
+        Assert.Equal(ResultStatus.Conflict, deleted.Status);
+        Assert.Contains("'Two sources'", Assert.Single(deleted.Errors));
+    }
+
+    [Fact]
+    public async Task List_ShowsRoutesOfEverySource()
+    {
+        DataSourceId id = (await CreateAsync(name: "Second")).Value;
+        OpcUaDataSource first = OpcUaDataSource.Create(
+            "First",
+            OpcUaDataSourceConfiguration.Create(new Uri("opc.tcp://plc:4840"), "None", "anonymous", Secret.Empty)
+        );
+        MqttDataTarget target = MqttDataTarget.Create(
+            "Broker",
+            MqttDataTargetConfiguration.Create(new Uri("mqtt://broker"), [MqttTopicLevel.Path])
+        );
+        _host.Seed(first, target, Route.Create("Two sources", [first.Id, id], [target.Id]));
+
+        IReadOnlyList<DataSourceSummary> summaries = await _host.QueryAsync(new GetDataSourcesQuery());
+
+        Assert.Equal(2, summaries.Count);
+        Assert.All(summaries, s => Assert.Equal(["Two sources"], s.RouteNames));
     }
 }

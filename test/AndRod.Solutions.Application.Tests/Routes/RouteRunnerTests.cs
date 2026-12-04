@@ -1,16 +1,17 @@
 using System.Collections.Concurrent;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using AndRod.Solutions.Application.DataPoints;
 using AndRod.Solutions.Application.DataSources;
 using AndRod.Solutions.Application.DataTargets;
 using AndRod.Solutions.Application.Routes.Running;
+using AndRod.Solutions.Base.Domain.Entities;
 using AndRod.Solutions.Domain.DataPoints;
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Domain.DataTargets;
 using AndRod.Solutions.Domain.DataTargets.Mqtt;
-using AndRod.Solutions.Domain.Routes;
 using Ardalis.Result;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -107,7 +108,7 @@ public sealed class RouteRunnerTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Apply_WithoutTheRoute_StopsItAndClosesItsConnections()
+    public async Task Apply_WithoutTheSource_StopsItAndClosesItsConnections()
     {
         await _runner.ApplyAsync([Definition(_targetA)]);
         FakeConnector connector = await _connectors.NextAsync();
@@ -121,25 +122,9 @@ public sealed class RouteRunnerTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Apply_WithAChangedRoute_RestartsIt()
+    public async Task Apply_WithAnUnchangedSource_KeepsItRunning()
     {
-        RouteDefinition definition = Definition(_targetA);
-        await _runner.ApplyAsync([definition]);
-        FakeConnector first = await _connectors.NextAsync();
-
-        definition.Route.AddTarget(_targetB.Id);
-        await _runner.ApplyAsync([definition with { Targets = [_targetA, _targetB] }]);
-
-        Assert.True(first.Disposed);
-        FakeConnector second = await _connectors.NextAsync();
-        second.Push(Point(1.0));
-        await WaitUntil(() => _publishers.PublishedTo(_targetB) == 1);
-    }
-
-    [Fact]
-    public async Task Apply_WithAnUnchangedRoute_KeepsItRunning()
-    {
-        RouteDefinition definition = Definition(_targetA);
+        SourceDefinition definition = Definition(_targetA);
         await _runner.ApplyAsync([definition]);
         FakeConnector connector = await _connectors.NextAsync();
 
@@ -147,6 +132,97 @@ public sealed class RouteRunnerTests : IAsyncDisposable
 
         Assert.False(connector.Disposed);
         Assert.Single(_runner.Running);
+    }
+
+    [Fact]
+    public async Task Apply_AddingATarget_KeepsTheSourceConnected()
+    {
+        await _runner.ApplyAsync([Definition(_targetA)]);
+        FakeConnector connector = await _connectors.NextAsync();
+
+        await _runner.ApplyAsync([Definition(_targetA, _targetB)]);
+        DataPoint point = Point(1.0);
+        connector.Push(point);
+
+        await WaitUntil(() => _publishers.PublishedTo(_targetB) == 1);
+        Assert.Equal([point], _publishers.For(_targetB).Published);
+        Assert.False(connector.Disposed);
+        Assert.Null(_connectors.TryNext());
+    }
+
+    [Fact]
+    public async Task Apply_RemovingATarget_StopsOnlyItsPublisher()
+    {
+        await _runner.ApplyAsync([Definition(_targetA, _targetB)]);
+        FakeConnector connector = await _connectors.NextAsync();
+        connector.Push(Point(1.0));
+        await WaitUntil(() => _publishers.PublishedTo(_targetA) == 1 && _publishers.PublishedTo(_targetB) == 1);
+
+        await _runner.ApplyAsync([Definition(_targetA)]);
+
+        Assert.True(_publishers.For(_targetB).Disposed);
+        Assert.False(connector.Disposed);
+
+        connector.Push(Point(2.0));
+        await WaitUntil(() => _publishers.PublishedTo(_targetA) == 2);
+        Assert.Equal(1, _publishers.PublishedTo(_targetB));
+        Assert.False(_publishers.For(_targetA).Disposed);
+        Assert.Null(_connectors.TryNext());
+    }
+
+    [Fact]
+    public async Task Apply_ChangedTargetSettings_ReconnectsOnlyThatPublisher()
+    {
+        await _runner.ApplyAsync([Definition(_targetA, _targetB)]);
+        FakeConnector connector = await _connectors.NextAsync();
+        await WaitUntil(() => _publishers.Created.Count == 2);
+        FakePublisher firstA = _publishers.For(_targetA);
+        FakePublisher firstB = _publishers.For(_targetB);
+
+        SetVersion(_targetA, 2);
+        await _runner.ApplyAsync([Definition(_targetA, _targetB)]);
+
+        await WaitUntil(() => _publishers.Created.Count(p => p.TargetId == _targetA.Id) == 2);
+        Assert.True(firstA.Disposed);
+        Assert.False(firstB.Disposed);
+        Assert.Same(firstB, _publishers.For(_targetB));
+        Assert.False(connector.Disposed);
+        Assert.Null(_connectors.TryNext());
+
+        connector.Push(Point(1.0));
+        await WaitUntil(() => _publishers.PublishedTo(_targetA) == 1 && _publishers.PublishedTo(_targetB) == 1);
+    }
+
+    [Fact]
+    public async Task Apply_ChangedSourceSettings_ReconnectsTheSource()
+    {
+        await _runner.ApplyAsync([Definition(_targetA)]);
+        FakeConnector first = await _connectors.NextAsync();
+
+        SetVersion(_source, 2);
+        await _runner.ApplyAsync([Definition(_targetA)]);
+
+        Assert.True(first.Disposed);
+        FakeConnector second = await _connectors.NextAsync();
+        second.Push(Point(1.0));
+        await WaitUntil(() => _publishers.PublishedTo(_targetA) == 1);
+    }
+
+    [Fact]
+    public async Task Apply_ChangedRouteNamesOnly_ChangesNothing()
+    {
+        SourceDefinition definition = Definition(_targetA, _targetB);
+        await _runner.ApplyAsync([definition]);
+        FakeConnector connector = await _connectors.NextAsync();
+        await WaitUntil(() => _publishers.Created.Count == 2);
+
+        await _runner.ApplyAsync([definition with { RouteNames = ["Renamed"] }]);
+
+        Assert.False(connector.Disposed);
+        Assert.Null(_connectors.TryNext());
+        Assert.Equal(2, _publishers.Created.Count);
+        Assert.All(_publishers.Created, p => Assert.False(p.Disposed));
+        Assert.Equal(["Renamed"], Assert.Single(_runner.Running).RouteNames);
     }
 
     [Fact]
@@ -201,8 +277,7 @@ public sealed class RouteRunnerTests : IAsyncDisposable
 
     public async ValueTask DisposeAsync() => await _runner.ApplyAsync([]);
 
-    private RouteDefinition Definition(params DataTarget[] targets) =>
-        new(Route.Create("Route 1", _source.Id, targets.Select(t => t.Id)), _source, targets);
+    private SourceDefinition Definition(params DataTarget[] targets) => new(_source, targets, ["Route 1"]);
 
     private DataPoint Point(double value) =>
         new(
@@ -222,6 +297,13 @@ public sealed class RouteRunnerTests : IAsyncDisposable
             name,
             MqttDataTargetConfiguration.Create(new Uri("mqtt://localhost"), [MqttTopicLevel.Literal("plant")])
         );
+
+    /// <summary>Sets <see cref="IAggregateRoot.Version"/>, which persistence normally owns.</summary>
+    private static void SetVersion(IAggregateRoot aggregate, long version)
+    {
+        PropertyInfo property = aggregate.GetType().GetProperty(nameof(IAggregateRoot.Version))!;
+        property.DeclaringType!.GetProperty(nameof(IAggregateRoot.Version))!.SetValue(aggregate, version);
+    }
 
     private static async Task WaitUntil(Func<bool> condition)
     {
@@ -252,6 +334,9 @@ public sealed class RouteRunnerTests : IAsyncDisposable
             using CancellationTokenSource timeout = new(Timeout);
             return await _created.Reader.ReadAsync(timeout.Token);
         }
+
+        /// <summary>The next connector the runner created, or <c>null</c> if it created none.</summary>
+        public FakeConnector? TryNext() => _created.Reader.TryRead(out FakeConnector? connector) ? connector : null;
     }
 
     private sealed class FakeConnector(DataSourceId sourceId) : IDataSourceConnector

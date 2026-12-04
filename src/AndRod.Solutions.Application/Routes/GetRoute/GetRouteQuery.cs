@@ -15,6 +15,6 @@ public sealed record RouteDetails(
     RouteId Id,
     long Version,
     string Name,
-    DataSourceId SourceId,
+    IReadOnlyList<DataSourceId> SourceIds,
     IReadOnlyList<DataTargetId> TargetIds
 );

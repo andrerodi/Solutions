@@ -17,7 +17,7 @@ public sealed class RouteRunnerOptions
     public TimeSpan MaxRetryDelay { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// How many values are held per route target while it is unreachable or slower than the source.
+    /// How many values are held per target of a data source while it is unreachable or slower than the source.
     /// When full, the oldest value is dropped.
     /// </summary>
     public int BufferCapacity { get; set; } = 10_000;

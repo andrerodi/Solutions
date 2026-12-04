@@ -159,6 +159,12 @@ coverage*.info
 *.coverage
 *.coveragexml
 
+# Local coverage report for the editor (tools/coverage.sh)
+/coverage/
+
+# Local Neovim settings
+/.nvim.lua
+
 # NCrunch
 _NCrunch_*
 .*crunch*.local.xml

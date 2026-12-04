@@ -158,7 +158,7 @@ public sealed class DataTargetSetupTests : IAsyncDisposable
             "Line 1",
             OpcUaDataSourceConfiguration.Create(new Uri("opc.tcp://plc:4840"), "None", "anonymous", Secret.Empty)
         );
-        _host.Seed(source, Route.Create("Line 1 to broker", source.Id, [used]));
+        _host.Seed(source, Route.Create("Line 1 to broker", [source.Id], [used]));
 
         Assert.Equal(ResultStatus.Conflict, (await _host.SendAsync(new DeleteDataTargetCommand(used))).Status);
         Assert.True((await _host.SendAsync(new DeleteDataTargetCommand(unused))).IsSuccess);

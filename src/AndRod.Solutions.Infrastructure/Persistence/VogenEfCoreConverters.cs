@@ -17,5 +17,6 @@ namespace AndRod.Solutions.Infrastructure.Persistence;
 [EfCoreConverter<DataTargetId>]
 [EfCoreConverter<DataTargetConfigurationId>]
 [EfCoreConverter<RouteId>]
+[EfCoreConverter<RouteSourceId>]
 [EfCoreConverter<RouteTargetId>]
 internal sealed partial class VogenEfCoreConverters;

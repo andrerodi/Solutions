@@ -1,0 +1,58 @@
+@* The look of every node on the flow board: an accent by kind, a health glow, and actions shown on hover. *@
+
+<div class="flow-node @Variant @FlowHealth.CssClass(Node.Health) @(Node.Selected ? "selected" : "") @(Node.EnterDelay is null ? "" : "entering")"
+     style="@(Node.EnterDelay is { } delay ? $"animation-delay: {delay}ms" : "")">
+    <div class="flow-node-head">
+        <div class="flow-node-icon"><MudIcon Icon="@Icon" Size="Size.Small" /></div>
+        <div class="flow-node-title">
+            <div class="flow-node-name" title="@Name">@Name</div>
+            <div class="flow-node-kind">@Kind</div>
+        </div>
+        <span class="flow-health-dot" title="@Node.HealthText"></span>
+    </div>
+
+    @if (Detail is not null)
+    {
+        <div class="flow-node-detail" title="@Detail">@Detail</div>
+    }
+
+    <div class="flow-node-foot">
+        <span class="flow-node-stat">@Stat</span>
+        @* Stops the node from starting a drag, so the buttons get their clicks. *@
+        <div class="flow-node-actions" @onpointerdown:stopPropagation>
+            @Actions
+        </div>
+    </div>
+
+    @Ports
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public FlowNode Node { get; set; } = default!;
+
+    /// <summary><c>source</c>, <c>route</c> or <c>target</c>.</summary>
+    [Parameter, EditorRequired]
+    public string Variant { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Icon { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Kind { get; set; } = "";
+
+    [Parameter]
+    public string? Detail { get; set; }
+
+    [Parameter]
+    public RenderFragment? Stat { get; set; }
+
+    [Parameter]
+    public RenderFragment? Actions { get; set; }
+
+    [Parameter]
+    public RenderFragment? Ports { get; set; }
+}

@@ -18,7 +18,7 @@ internal sealed class GetRouteQueryHandler(IAppDbContext db) : IQueryHandler<Get
                 route.Id,
                 route.Version,
                 route.Name,
-                route.SourceId,
+                [.. route.Sources.Select(s => s.SourceId)],
                 [.. route.Targets.Select(t => t.TargetId)]
             );
     }

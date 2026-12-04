@@ -2,6 +2,7 @@ using AndRod.Solutions.Application.Persistence;
 using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Domain.DataSources.S7Plus;
+using AndRod.Solutions.Domain.Routes;
 using Mediator;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,11 +18,11 @@ internal sealed class GetDataSourcesQueryHandler(IAppDbContext db)
     {
         // Few rows: loaded whole and mapped in memory, so the per-protocol configuration needs no SQL casts.
         List<DataSource> sources = await db.DataSources.AsNoTracking().ToListAsync(cancellationToken);
-        var routes = await db
-            .Routes.AsNoTracking()
-            .Select(r => new { r.SourceId, r.Name })
-            .ToListAsync(cancellationToken);
-        ILookup<DataSourceId, string> routeNames = routes.ToLookup(r => r.SourceId, r => r.Name);
+        // Mapped in memory too: SelectMany over the auto-included sources needs APPLY, which SQLite lacks.
+        List<Route> routes = await db.Routes.AsNoTracking().ToListAsync(cancellationToken);
+        ILookup<DataSourceId, string> routeNames = routes
+            .SelectMany(r => r.Sources.Select(s => (s.SourceId, RouteName: r.Name)))
+            .ToLookup(r => r.SourceId, r => r.RouteName);
 
         return
         [

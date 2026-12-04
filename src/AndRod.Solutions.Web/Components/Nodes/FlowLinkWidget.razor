@@ -1,0 +1,12 @@
+@using Blazor.Diagrams.Components
+
+@* The default link, in a group that styles it by health: flowing dashes while values can flow. *@
+
+<g class="flow-link @(Link.IsDraft ? "draft" : FlowHealth.CssClass(Link.Health)) @(Link.Selected ? "selected" : "")">
+    <LinkWidget Link="Link" />
+</g>
+
+@code {
+    [Parameter]
+    public FlowLink Link { get; set; } = default!;
+}

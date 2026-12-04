@@ -1,0 +1,639 @@
+@page "/nodes"
+@using AndRod.Solutions.Application.DataSources.DeleteDataSource
+@using AndRod.Solutions.Application.DataSources.GetDataSources
+@using AndRod.Solutions.Application.DataTargets.DeleteDataTarget
+@using AndRod.Solutions.Application.DataTargets.GetDataTargets
+@using AndRod.Solutions.Application.Routes.DeleteRoute
+@using AndRod.Solutions.Application.Routes.GetRoute
+@using AndRod.Solutions.Application.Routes.GetRoutes
+@using AndRod.Solutions.Application.Routes.UpdateRoute
+@using AndRod.Solutions.Domain.DataSources
+@using AndRod.Solutions.Domain.DataTargets
+@using AndRod.Solutions.Domain.Routes
+@using AndRod.Solutions.Web.Components.Nodes
+@using Blazor.Diagrams
+@using Blazor.Diagrams.Components
+@using Blazor.Diagrams.Components.Widgets
+@using Blazor.Diagrams.Core.Anchors
+@using Point = Blazor.Diagrams.Core.Geometry.Point
+@using Blazor.Diagrams.Core.Models
+@using Blazor.Diagrams.Core.Models.Base
+@using Blazor.Diagrams.Core.PathGenerators
+@using Blazor.Diagrams.Core.Routers
+@using Blazor.Diagrams.Options
+@implements IFlowActions
+@implements IDisposable
+@inject ScopedMediator Mediator
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject PartnerHealthChecker HealthChecker
+
+<PageTitle>Nodes · AndRod Solutions</PageTitle>
+
+<div class="flow-board">
+    @* The canvas measures itself with JavaScript, which is not available while prerendering. *@
+    @if (_interactive)
+    {
+    <CascadingValue Value="_diagram" IsFixed="true">
+        <DiagramCanvas Class="flow-canvas">
+            <Widgets>
+                <GridWidget Size="28" Mode="GridMode.Point" BackgroundColor="transparent" />
+                <NavigatorWidget Width="200" Height="120" Class="flow-navigator glass"
+                                 NodeColor="rgba(148, 163, 184, .55)" ViewStrokeColor="#a78bfa" ViewStrokeWidth="2" />
+            </Widgets>
+        </DiagramCanvas>
+    </CascadingValue>
+    }
+
+    <div class="flow-toolbar glass">
+        <div class="flow-toolbar-title">
+            <MudIcon Icon="@Icons.Material.Filled.Hub" Size="Size.Small" />
+            <span>Data flow</span>
+        </div>
+        <MudDivider Vertical FlexItem />
+        <MudMenu Label="Source" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small" Variant="Variant.Text"
+                 Class="flow-add source">
+            <MudMenuItem Icon="@Icons.Material.Filled.Sensors"
+                         OnClick="() => EditSourceAsync(DataSourceKinds.OPC_UA, null)">OPC UA</MudMenuItem>
+            <MudMenuItem Icon="@Icons.Material.Filled.Memory"
+                         OnClick="() => EditSourceAsync(DataSourceKinds.S7_PLUS, null)">S7comm-Plus</MudMenuItem>
+        </MudMenu>
+        <MudButton StartIcon="@Icons.Material.Filled.Add" Size="Size.Small" Class="flow-add route"
+                   OnClick="() => EditRouteAsync((RouteId?)null)">Route</MudButton>
+        <MudMenu Label="Target" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small" Variant="Variant.Text"
+                 Class="flow-add target">
+            <MudMenuItem Icon="@Icons.Material.Filled.Podcasts"
+                         OnClick="() => EditTargetAsync(DataTargetKind.Mqtt, null)">MQTT</MudMenuItem>
+            <MudMenuItem Icon="@Icons.Material.Filled.Hive"
+                         OnClick="() => EditTargetAsync(DataTargetKind.RabbitMq, null)">RabbitMQ</MudMenuItem>
+        </MudMenu>
+        <MudDivider Vertical FlexItem />
+        <MudIconButton Icon="@Icons.Material.Filled.FitScreen" Size="Size.Small" title="Fit to screen"
+                       OnClick="FitView" />
+        <MudIconButton Icon="@Icons.Material.Filled.AutoFixHigh" Size="Size.Small" title="Tidy up"
+                       OnClick="TidyUp" />
+        <CheckHealthButton />
+    </div>
+
+    <div class="flow-hint glass">
+        <span class="flow-hint-port"></span> Drag from a port to connect
+        <span class="flow-hint-sep">·</span> Double-click to edit
+        <span class="flow-hint-sep">·</span> Select a link and press <kbd>Del</kbd> to remove it
+    </div>
+
+    @if (!_loading && _sources.Count == 0 && _targets.Count == 0)
+    {
+        <div class="flow-empty glass">
+            <MudIcon Icon="@Icons.Material.Filled.Hub" Class="flow-empty-icon" />
+            <MudText Typo="Typo.h6">Nothing flows yet</MudText>
+            <MudText Color="Color.Secondary">
+                Add a data source and a data target, then drag a line between them.
+            </MudText>
+        </div>
+    }
+</div>
+
+@code {
+    private const double SOURCE_X = 0;
+    private const double ROUTE_X = 380;
+    private const double TARGET_X = 720;
+    private const double ROW = 150;
+
+    private BlazorDiagram _diagram = null!;
+    private readonly Dictionary<string, Point> _positions = [];
+
+    private IReadOnlyList<DataSourceSummary> _sources = [];
+    private IReadOnlyList<DataTargetSummary> _targets = [];
+    private IReadOnlyList<RouteSummary> _routes = [];
+    private bool _loading = true;
+    private bool _firstBuild = true;
+    private bool _fitPending;
+    private bool _interactive;
+
+    protected override async Task OnInitializedAsync()
+    {
+        BlazorDiagramOptions options = new()
+        {
+            AllowMultiSelection = false,
+            Zoom = { Enabled = true, Minimum = 0.3, Maximum = 2 },
+            Links =
+            {
+                DefaultRouter = new NormalRouter(),
+                DefaultPathGenerator = new SmoothPathGenerator(),
+                RequireTarget = true,
+                EnableSnapping = true,
+                SnappingRadius = 40,
+                Factory = (_, source, target) => new FlowLink(new SinglePortAnchor((PortModel)source), target),
+            },
+            Constraints =
+            {
+                ShouldDeleteNode = _ => ValueTask.FromResult(false),
+                ShouldDeleteLink = ShouldDeleteLink,
+            },
+        };
+
+        _diagram = new BlazorDiagram(options);
+        _diagram.RegisterComponent<SourceNode, SourceNodeWidget>();
+        _diagram.RegisterComponent<RouteNode, RouteNodeWidget>();
+        _diagram.RegisterComponent<TargetNode, TargetNodeWidget>();
+        _diagram.RegisterComponent<FlowLink, FlowLinkWidget>();
+        _diagram.Links.Added += OnLinkAdded;
+        _diagram.PointerDoubleClick += OnDoubleClick;
+
+        HealthChecker.Changed += OnHealthChanged;
+
+        await LoadAsync();
+        _fitPending = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _interactive = true;
+            StateHasChanged();
+            return;
+        }
+
+        if (_fitPending && !_loading)
+        {
+            _fitPending = false;
+            // The canvas and the nodes measure themselves after rendering; fit once they have.
+            await Task.Delay(200);
+            FitView();
+        }
+    }
+
+    public void Dispose()
+    {
+        HealthChecker.Changed -= OnHealthChanged;
+        _diagram.Links.Added -= OnLinkAdded;
+        _diagram.PointerDoubleClick -= OnDoubleClick;
+    }
+
+    // ---------------------------------------------------------------- building the board
+
+    private async Task LoadAsync()
+    {
+        _sources = await Mediator.QueryAsync(new GetDataSourcesQuery());
+        _targets = await Mediator.QueryAsync(new GetDataTargetsQuery());
+        _routes = await Mediator.QueryAsync(new GetRoutesQuery());
+        _loading = false;
+        Rebuild();
+    }
+
+    private void Rebuild()
+    {
+        foreach (NodeModel node in _diagram.Nodes)
+        {
+            _positions[KeyOf(node)] = node.Position;
+        }
+
+        // Routes follow their sources, and targets follow the routes that send to them, so few lines cross.
+        Dictionary<DataSourceId, int> sourceRank = _sources.Select((s, i) => (s.Id, i)).ToDictionary();
+        RouteSummary[] routes =
+        [
+            .. _routes
+                .OrderBy(r => r.Sources.Count == 0 ? int.MaxValue : r.Sources.Min(s => sourceRank.GetValueOrDefault(s.Id, int.MaxValue)))
+                .ThenBy(r => r.Name),
+        ];
+        DataTargetSummary[] targets =
+        [
+            .. _targets.OrderBy(t =>
+            {
+                int[] ranks = [.. routes.Select((r, i) => (r, i)).Where(x => x.r.Targets.Any(rt => rt.Id == t.Id)).Select(x => x.i)];
+                return ranks.Length == 0 ? double.MaxValue : ranks.Average();
+            }),
+        ];
+
+        int tallest = Math.Max(_sources.Count, Math.Max(routes.Length, targets.Length));
+        double Y(int index, int count) => (tallest - count) * ROW / 2 + index * ROW;
+
+        Dictionary<DataSourceId, SourceNode> sourceNodes = [];
+        Dictionary<DataTargetId, TargetNode> targetNodes = [];
+
+        _diagram.Batch(() =>
+        {
+            _diagram.Links.Clear();
+            _diagram.Nodes.Clear();
+
+            for (int i = 0; i < _sources.Count; i++)
+            {
+                DataSourceSummary source = _sources[i];
+                sourceNodes[source.Id] = Place(new SourceNode(source, Layout($"s:{source.Id}", SOURCE_X, Y(i, _sources.Count)), this), $"s:{source.Id}", i);
+            }
+
+            for (int i = 0; i < targets.Length; i++)
+            {
+                DataTargetSummary target = targets[i];
+                targetNodes[target.Id] = Place(new TargetNode(target, Layout($"t:{target.Id}", TARGET_X, Y(i, targets.Length)), this), $"t:{target.Id}", _sources.Count + routes.Length + i);
+            }
+
+            for (int i = 0; i < routes.Length; i++)
+            {
+                RouteSummary route = routes[i];
+                RouteNode node = Place(new RouteNode(route, Layout($"r:{route.Id}", ROUTE_X, Y(i, routes.Length)), this), $"r:{route.Id}", _sources.Count + i);
+
+                foreach (RouteSourceSummary source in route.Sources)
+                {
+                    if (sourceNodes.TryGetValue(source.Id, out SourceNode? from))
+                    {
+                        _diagram.Links.Add(new FlowLink(from.Out, node.In));
+                    }
+                }
+
+                foreach (RouteTargetSummary target in route.Targets)
+                {
+                    if (targetNodes.TryGetValue(target.Id, out TargetNode? to))
+                    {
+                        _diagram.Links.Add(new FlowLink(node.Out, to.In));
+                    }
+                }
+            }
+        });
+
+        _firstBuild = false;
+        ApplyHealth();
+    }
+
+    private Point Layout(string key, double x, double y) => _positions.GetValueOrDefault(key) ?? new Point(x, y);
+
+    private T Place<T>(T node, string key, int order)
+        where T : FlowNode
+    {
+        // Everything fades in on the first build; afterwards only what is new.
+        node.EnterDelay = _firstBuild ? order * 70 : _positions.ContainsKey(key) ? null : 0;
+        _diagram.Nodes.Add(node);
+        return node;
+    }
+
+    private static string KeyOf(NodeModel node) =>
+        node switch
+        {
+            SourceNode s => $"s:{s.Source.Id}",
+            RouteNode r => $"r:{r.Route.Id}",
+            TargetNode t => $"t:{t.Target.Id}",
+            _ => node.Id,
+        };
+
+    private void TidyUp()
+    {
+        _positions.Clear();
+        foreach (NodeModel node in _diagram.Nodes.ToList())
+        {
+            _diagram.Nodes.Remove(node);
+        }
+
+        _firstBuild = true;
+        Rebuild();
+        _fitPending = true;
+    }
+
+    private void FitView()
+    {
+        List<NodeModel> nodes = [.. _diagram.Nodes];
+
+        if (nodes.Count == 0 || _diagram.Container is not { Width: > 0, Height: > 0 } container)
+        {
+            return;
+        }
+
+        const double margin = 80;
+        double minX = nodes.Min(n => n.Position.X);
+        double minY = nodes.Min(n => n.Position.Y);
+        double maxX = nodes.Max(n => n.Position.X + (n.Size?.Width ?? 260));
+        double maxY = nodes.Max(n => n.Position.Y + (n.Size?.Height ?? 110));
+
+        double zoom = Math.Min(
+            (container.Width - 2 * margin) / (maxX - minX),
+            (container.Height - 2 * margin - 60) / (maxY - minY)
+        );
+        zoom = Math.Clamp(zoom, _diagram.Options.Zoom.Minimum, 1);
+
+        _diagram.SetZoom(zoom);
+        _diagram.SetPan(
+            (container.Width - (maxX - minX) * zoom) / 2 - minX * zoom,
+            (container.Height - (maxY - minY) * zoom) / 2 - minY * zoom + 20
+        );
+    }
+
+    // ---------------------------------------------------------------- health
+
+    private void OnHealthChanged() => _ = InvokeAsync(ApplyHealth);
+
+    private void ApplyHealth()
+    {
+        List<NodeModel> nodes = [.. _diagram.Nodes];
+        Dictionary<DataSourceId, SourceNode> sources = nodes.OfType<SourceNode>().ToDictionary(n => n.Source.Id);
+        Dictionary<DataTargetId, TargetNode> targets = nodes.OfType<TargetNode>().ToDictionary(n => n.Target.Id);
+
+        foreach (SourceNode node in sources.Values)
+        {
+            PartnerHealth? health = HealthChecker.Find(PartnerKind.DataSource, node.Source.Id.Value);
+            node.Health = health?.Status;
+            node.HealthText = FlowHealth.Text(health);
+        }
+
+        foreach (TargetNode node in targets.Values)
+        {
+            PartnerHealth? health = HealthChecker.Find(PartnerKind.DataTarget, node.Target.Id.Value);
+            node.Health = health?.Status;
+            node.HealthText = FlowHealth.Text(health);
+        }
+
+        foreach (RouteNode node in nodes.OfType<RouteNode>())
+        {
+            HealthStatus?[] sourceHealth = [.. node.Route.Sources.Select(s => sources.GetValueOrDefault(s.Id)?.Health)];
+            HealthStatus?[] targetHealth = [.. node.Route.Targets.Select(t => targets.GetValueOrDefault(t.Id)?.Health)];
+            node.Health = RouteHealth.Of(sourceHealth, targetHealth);
+            node.HealthText = node.Health switch
+            {
+                HealthStatus.Healthy => "Values are flowing",
+                HealthStatus.Degraded => "Some sources or targets are not available",
+                HealthStatus.Unhealthy => "Nothing can flow",
+                _ => "Not checked yet",
+            };
+        }
+
+        foreach (FlowLink link in _diagram.Links.OfType<FlowLink>())
+        {
+            link.Health = (link.Source.Model, link.Target.Model) switch
+            {
+                (FlowPort { Parent: SourceNode s }, _) => s.Health,
+                (FlowPort { Parent: RouteNode }, FlowPort { Parent: TargetNode t }) => t.Health,
+                _ => null,
+            };
+            link.Refresh();
+        }
+
+        foreach (NodeModel node in nodes)
+        {
+            node.Refresh();
+        }
+    }
+
+    // ---------------------------------------------------------------- connecting by dragging
+
+    private void OnLinkAdded(BaseLinkModel link)
+    {
+        if (link is FlowLink { IsDraft: true })
+        {
+            link.TargetAttached += OnDraftAttached;
+        }
+    }
+
+    private void OnDraftAttached(BaseLinkModel link)
+    {
+        link.TargetAttached -= OnDraftAttached;
+
+        if (link.Source.Model is FlowPort a && link.Target.Model is FlowPort b)
+        {
+            Defer(async () =>
+            {
+                await ConnectAsync(a, b);
+
+                if (_diagram.Links.Contains(link))
+                {
+                    _diagram.Links.Remove(link);
+                }
+            });
+        }
+    }
+
+    private async Task ConnectAsync(FlowPort a, FlowPort b)
+    {
+        // Links may be dragged either way; read them along the data flow.
+        (FlowPort from, FlowPort to) = Rank(a.Role) <= Rank(b.Role) ? (a, b) : (b, a);
+
+        switch (from.Parent, to.Parent)
+        {
+            case (SourceNode source, TargetNode target):
+                DialogParameters<RouteDialog> parameters = new()
+                {
+                    { x => x.SourceId, source.Source.Id },
+                    { x => x.TargetId, target.Target.Id },
+                };
+                if (await DialogService.ShowAndWaitAsync("New route", parameters))
+                {
+                    await LoadAsync();
+                }
+                break;
+
+            case (SourceNode source, RouteNode route):
+                if (route.Route.Sources.Any(s => s.Id == source.Source.Id))
+                {
+                    Snackbar.Add($"{source.Source.Name} already feeds {route.Route.Name}.", Severity.Info);
+                    break;
+                }
+
+                await UpdateRouteAsync(route.Route.Id, d => ([.. d.SourceIds, source.Source.Id], [.. d.TargetIds]),
+                    $"{source.Source.Name} now feeds {route.Route.Name}.");
+                break;
+
+            case (RouteNode route, TargetNode target) when route.Route.Targets.Any(t => t.Id == target.Target.Id):
+                Snackbar.Add($"{route.Route.Name} already sends to {target.Target.Name}", Severity.Info);
+                break;
+
+            case (RouteNode route, TargetNode target):
+                await UpdateRouteAsync(route.Route.Id, d => ([.. d.SourceIds], [.. d.TargetIds, target.Target.Id]),
+                    $"{route.Route.Name} now also sends to {target.Target.Name}");
+                break;
+        }
+    }
+
+    private static int Rank(FlowPortRole role) =>
+        role switch
+        {
+            FlowPortRole.SourceOut => 0,
+            FlowPortRole.RouteIn or FlowPortRole.RouteOut => 1,
+            _ => 2,
+        };
+
+    private ValueTask<bool> ShouldDeleteLink(BaseLinkModel link)
+    {
+        if (link is FlowLink { IsDraft: true })
+        {
+            return ValueTask.FromResult(true);
+        }
+
+        if (link.Source.Model is FlowPort { Parent: SourceNode source } && link.Target.Model is FlowPort { Parent: RouteNode fed })
+        {
+            if (fed.Route.Sources.Count == 1)
+            {
+                Snackbar.Add($"{fed.Route.Name} needs at least one source — delete the route instead.", Severity.Warning);
+            }
+            else
+            {
+                Defer(() => UpdateRouteAsync(fed.Route.Id,
+                    d => ([.. d.SourceIds.Where(s => s != source.Source.Id)], [.. d.TargetIds]),
+                    $"{source.Source.Name} no longer feeds {fed.Route.Name}."));
+            }
+        }
+        else if (link.Source.Model is FlowPort { Parent: RouteNode route } && link.Target.Model is FlowPort { Parent: TargetNode target })
+        {
+            if (route.Route.Targets.Count == 1)
+            {
+                Snackbar.Add("A route needs at least one target; delete the route instead.", Severity.Warning);
+            }
+            else
+            {
+                Defer(() => UpdateRouteAsync(route.Route.Id,
+                    d => ([.. d.SourceIds], [.. d.TargetIds.Where(t => t != target.Target.Id)]),
+                    $"{route.Route.Name} no longer sends to {target.Target.Name}"));
+            }
+        }
+
+        // The board is rebuilt from the saved routes, so the library never removes links itself.
+        return ValueTask.FromResult(false);
+    }
+
+    private async Task UpdateRouteAsync(RouteId id, Func<RouteDetails, (DataSourceId[] Sources, DataTargetId[] Targets)> change, string done)
+    {
+        Result<RouteDetails> details = await Mediator.QueryAsync(new GetRouteQuery(id));
+
+        if (!details.IsSuccess)
+        {
+            Snackbar.Add(string.Join(" ", ResultMessages.Of(details)), Severity.Error);
+            return;
+        }
+
+        RouteDetails route = details.Value;
+        (DataSourceId[] sources, DataTargetId[] targets) = change(route);
+        Result result = await Mediator.SendAsync(new UpdateRouteCommand(id, route.Version, route.Name, sources, targets));
+
+        if (result.IsSuccess)
+        {
+            Snackbar.Add(done, Severity.Success);
+        }
+        else
+        {
+            Snackbar.Add(string.Join(" ", ResultMessages.Of(result)), Severity.Error);
+        }
+
+        await LoadAsync();
+    }
+
+    /// <summary>Runs <paramref name="work"/> after the diagram finished handling the current event.</summary>
+    private void Defer(Func<Task> work) =>
+        _ = InvokeAsync(async () =>
+        {
+            await Task.Yield();
+            await work();
+            StateHasChanged();
+        });
+
+    private void OnDoubleClick(Model? model, Blazor.Diagrams.Core.Events.PointerEventArgs _)
+    {
+        switch (model)
+        {
+            case SourceNode s:
+                Defer(() => EditSourceAsync(s.Source));
+                break;
+            case RouteNode r:
+                Defer(() => EditRouteAsync(r.Route));
+                break;
+            case TargetNode t:
+                Defer(() => EditTargetAsync(t.Target));
+                break;
+        }
+    }
+
+    // ---------------------------------------------------------------- dialogs, as on the setup page
+
+    public Task EditSourceAsync(DataSourceSummary source) => EditSourceAsync(source.Kind, source.Id);
+
+    private async Task EditSourceAsync(string kind, DataSourceId? id)
+    {
+        string verb = id is null ? "New" : "Edit";
+        bool saved = kind == DataSourceKinds.S7_PLUS
+            ? await DialogService.ShowAndWaitAsync(
+                $"{verb} S7comm-Plus data source",
+                new DialogParameters<S7PlusDataSourceDialog> { { x => x.Id, id } }
+            )
+            : await DialogService.ShowAndWaitAsync(
+                $"{verb} OPC UA data source",
+                new DialogParameters<OpcUaDataSourceDialog> { { x => x.Id, id } }
+            );
+
+        if (saved)
+        {
+            await LoadAsync();
+        }
+    }
+
+    public async Task EditVariablesAsync(DataSourceSummary source)
+    {
+        DialogParameters<DataSourceVariablesDialog> parameters = new()
+        {
+            { x => x.Id, source.Id },
+            { x => x.Kind, source.Kind },
+        };
+        await DialogService.ShowAndWaitAsync($"Variables of {source.Name}", parameters, MaxWidth.ExtraLarge);
+        await LoadAsync();
+    }
+
+    public async Task DeleteSourceAsync(DataSourceSummary source)
+    {
+        if (await DialogService.ConfirmDeleteAsync("data source", source.Name,
+                () => Mediator.SendAsync(new DeleteDataSourceCommand(source.Id))))
+        {
+            await LoadAsync();
+        }
+    }
+
+    public Task EditTargetAsync(DataTargetSummary target) => EditTargetAsync(target.Kind, target.Id);
+
+    private async Task EditTargetAsync(DataTargetKind kind, DataTargetId? id)
+    {
+        string title = $"{(id is null ? "New" : "Edit")} {(kind == DataTargetKind.Mqtt ? "MQTT" : "RabbitMQ")} data target";
+
+        bool saved = kind switch
+        {
+            DataTargetKind.Mqtt => await DialogService.ShowAndWaitAsync(
+                title,
+                new DialogParameters<MqttDataTargetDialog> { { x => x.Id, id } },
+                MaxWidth.Medium
+            ),
+            _ => await DialogService.ShowAndWaitAsync(
+                title,
+                new DialogParameters<RabbitMqDataTargetDialog> { { x => x.Id, id } },
+                MaxWidth.Medium
+            ),
+        };
+
+        if (saved)
+        {
+            await LoadAsync();
+        }
+    }
+
+    public async Task DeleteTargetAsync(DataTargetSummary target)
+    {
+        if (await DialogService.ConfirmDeleteAsync("data target", target.Name,
+                () => Mediator.SendAsync(new DeleteDataTargetCommand(target.Id))))
+        {
+            await LoadAsync();
+        }
+    }
+
+    public Task EditRouteAsync(RouteSummary route) => EditRouteAsync(route.Id);
+
+    private async Task EditRouteAsync(RouteId? id)
+    {
+        DialogParameters<RouteDialog> parameters = new() { { x => x.Id, id } };
+
+        if (await DialogService.ShowAndWaitAsync(id is null ? "New route" : "Edit route", parameters))
+        {
+            await LoadAsync();
+        }
+    }
+
+    public async Task DeleteRouteAsync(RouteSummary route)
+    {
+        if (await DialogService.ConfirmDeleteAsync("route", route.Name,
+                () => Mediator.SendAsync(new DeleteRouteCommand(route.Id))))
+        {
+            await LoadAsync();
+        }
+    }
+}

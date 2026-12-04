@@ -180,9 +180,6 @@ namespace AndRod.Solutions.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
-                    b.Property<Guid>("SourceId")
-                        .HasColumnType("TEXT");
-
                     b.Property<long>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("INTEGER");
@@ -192,9 +189,28 @@ namespace AndRod.Solutions.Infrastructure.Persistence.Migrations
                     b.HasIndex("Name")
                         .IsUnique();
 
+                    b.ToTable("Routes");
+                });
+
+            modelBuilder.Entity("AndRod.Solutions.Domain.Routes.RouteSource", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("RouteId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
                     b.HasIndex("SourceId");
 
-                    b.ToTable("Routes");
+                    b.HasIndex("RouteId", "SourceId")
+                        .IsUnique();
+
+                    b.ToTable("RouteSources", (string)null);
                 });
 
             modelBuilder.Entity("AndRod.Solutions.Domain.Routes.RouteTarget", b =>
@@ -411,8 +427,14 @@ namespace AndRod.Solutions.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("AndRod.Solutions.Domain.Routes.Route", b =>
+            modelBuilder.Entity("AndRod.Solutions.Domain.Routes.RouteSource", b =>
                 {
+                    b.HasOne("AndRod.Solutions.Domain.Routes.Route", null)
+                        .WithMany("Sources")
+                        .HasForeignKey("RouteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("AndRod.Solutions.Domain.DataSources.DataSource", null)
                         .WithMany()
                         .HasForeignKey("SourceId")
@@ -451,6 +473,8 @@ namespace AndRod.Solutions.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("AndRod.Solutions.Domain.Routes.Route", b =>
                 {
+                    b.Navigation("Sources");
+
                     b.Navigation("Targets");
                 });
 #pragma warning restore 612, 618

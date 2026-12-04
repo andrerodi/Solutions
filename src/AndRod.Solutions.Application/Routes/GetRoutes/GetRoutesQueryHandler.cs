@@ -31,8 +31,14 @@ internal sealed class GetRoutesQueryHandler(IAppDbContext db)
                 .Select(route => new RouteSummary(
                     route.Id,
                     route.Name,
-                    route.SourceId,
-                    sourceNames.GetValueOrDefault(route.SourceId, route.SourceId.ToString()),
+                    [
+                        .. route
+                            .Sources.Select(s => new RouteSourceSummary(
+                                s.SourceId,
+                                sourceNames.GetValueOrDefault(s.SourceId, s.SourceId.ToString())
+                            ))
+                            .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase),
+                    ],
                     [
                         .. route
                             .Targets.Select(t => new RouteTargetSummary(

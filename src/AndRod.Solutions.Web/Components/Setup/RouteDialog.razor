@@ -9,7 +9,7 @@
 @inherits EditDialogBase
 @inject ScopedMediator Mediator
 
-@* Creates or edits a route: one data source to one or more data targets. *@
+@* Creates or edits a route: one or more data sources to one or more data targets. *@
 
 <EditDialogFrame Loading="IsLoading" Saving="IsSaving" Errors="Errors" OnSave="SaveAsync">
     @if (_sources.Count == 0 || _targets.Count == 0)
@@ -23,11 +23,11 @@
         <MudTextField @bind-Value="_name" Label="Name" Required Immediate />
         @* Guids, not the strongly typed ids: MudSelect hashes default(T) while it registers its items, and an
            uninitialized Vogen id throws on that. *@
-        <MudSelect T="Guid?" @bind-Value="_sourceId" Label="From data source" Required
-                   ToStringFunc="SourceName">
+        <MudSelect T="Guid" @bind-SelectedValues="_sourceIds" MultiSelection Label="From data sources"
+                   Required ToStringFunc="SourceName">
             @foreach (DataSourceSummary source in _sources)
             {
-                <MudSelectItem T="Guid?" Value="source.Id.Value">@source.Name (@source.Endpoint)</MudSelectItem>
+                <MudSelectItem T="Guid" Value="source.Id.Value">@source.Name (@source.Endpoint)</MudSelectItem>
             }
         </MudSelect>
         <MudSelect T="Guid" @bind-SelectedValues="_targetIds" MultiSelection Label="To data targets"
@@ -45,12 +45,20 @@
     [Parameter]
     public RouteId? Id { get; set; }
 
+    /// <summary>For a new route: the data source to preselect.</summary>
+    [Parameter]
+    public DataSourceId? SourceId { get; set; }
+
+    /// <summary>For a new route: the data target to preselect.</summary>
+    [Parameter]
+    public DataTargetId? TargetId { get; set; }
+
     private IReadOnlyList<DataSourceSummary> _sources = [];
     private IReadOnlyList<DataTargetSummary> _targets = [];
 
     private long _version;
     private string _name = "";
-    private Guid? _sourceId;
+    private IReadOnlyCollection<Guid> _sourceIds = [];
     private IReadOnlyCollection<Guid> _targetIds = [];
 
     protected override async Task OnInitializedAsync()
@@ -67,7 +75,7 @@
                 RouteDetails route = details.Value;
                 _version = route.Version;
                 _name = route.Name;
-                _sourceId = route.SourceId.Value;
+                _sourceIds = [.. route.SourceIds.Select(s => s.Value)];
                 _targetIds = [.. route.TargetIds.Select(t => t.Value)];
             }
             else
@@ -75,38 +83,47 @@
                 Errors = ResultMessages.Of(details);
             }
         }
+        else if (SourceId is { } preselectedSource)
+        {
+            _sourceIds = [preselectedSource.Value];
+
+            if (TargetId is { } preselectedTarget)
+            {
+                _targetIds = [preselectedTarget.Value];
+                _name = $"{SourceName(preselectedSource.Value)} → {TargetName(preselectedTarget.Value)}";
+            }
+        }
         else if (_sources.Count == 1)
         {
-            _sourceId = _sources[0].Id.Value;
+            _sourceIds = [_sources[0].Id.Value];
         }
 
         IsLoading = false;
     }
 
-    private string SourceName(Guid? id) =>
-        id is null ? "" : _sources.FirstOrDefault(s => s.Id.Value == id)?.Name ?? id.ToString()!;
+    private string SourceName(Guid id) => _sources.FirstOrDefault(s => s.Id.Value == id)?.Name ?? id.ToString();
 
     private string TargetName(Guid id) => _targets.FirstOrDefault(t => t.Id.Value == id)?.Name ?? id.ToString();
 
     private Task SaveAsync()
     {
-        if (_sourceId is not { } sourceGuid)
+        if (_sourceIds.Count == 0)
         {
-            Errors = ["Choose the data source to read from."];
+            Errors = ["Choose at least one data source to read from."];
             return Task.CompletedTask;
         }
 
-        DataSourceId sourceId = DataSourceId.From(sourceGuid);
+        DataSourceId[] sourceIds = [.. _sourceIds.Select(DataSourceId.From)];
         DataTargetId[] targetIds = [.. _targetIds.Select(DataTargetId.From)];
 
         return SaveAndCloseAsync(async () =>
         {
             if (Id is { } id)
             {
-                return await Mediator.SendAsync(new UpdateRouteCommand(id, _version, _name, sourceId, targetIds));
+                return await Mediator.SendAsync(new UpdateRouteCommand(id, _version, _name, sourceIds, targetIds));
             }
 
-            return await Mediator.SendAsync(new CreateRouteCommand(_name, sourceId, targetIds));
+            return await Mediator.SendAsync(new CreateRouteCommand(_name, sourceIds, targetIds));
         });
     }
 }
