@@ -42,7 +42,7 @@ jobs:
       - name: Build
         run: dotnet build AndRod.Solutions.slnx -c Release --no-restore
 
-      # The S7Plus integration tests skip themselves when no PLC is reachable.
+      # The S7Plus integration tests skip themselves here (no PLC); the plc-integration job runs them for real.
       - name: Test
         run: >
           dotnet test --solution AndRod.Solutions.slnx -c Release --no-build
@@ -79,5 +79,39 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-results
+          path: "**/TestResults/*.trx"
+          if-no-files-found: ignore
+
+  # The S7Plus integration tests against the real S7-1513 at home, on the self-hosted runner `plc` (a container on
+  # the home server). Not on pull requests. A fork PR could still rewrite this job, so the repo requires approval
+  # before any outside contributor's workflow runs: approve nothing that touches workflows.
+  plc-integration:
+    if: github.event_name != 'pull_request'
+    runs-on: [self-hosted, plc]
+    timeout-minutes: 15
+    env:
+      S7PLUS_TEST_HOST: 192.168.2.150
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # The tests skip themselves when the PLC is unreachable; here that must fail the job instead.
+      - name: Check PLC is reachable
+        run: timeout 5 bash -c "</dev/tcp/$S7PLUS_TEST_HOST/102"
+
+      - name: Test
+        run: >
+          dotnet test --project test/AndRod.Solutions.Infrastructure.S7Plus.IntegrationTests -c Release
+          --report-xunit-trx --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plc-test-results
           path: "**/TestResults/*.trx"
           if-no-files-found: ignore
