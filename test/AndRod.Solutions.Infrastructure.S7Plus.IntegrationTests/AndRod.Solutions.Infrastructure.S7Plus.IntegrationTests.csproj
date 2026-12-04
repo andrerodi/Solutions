@@ -8,6 +8,12 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
 
+  <!-- Needs the real PLC: `dotnet test -p:SkipPlcTests=true` leaves it out (CI does; a self-hosted job runs it). -->
+  <PropertyGroup Condition="'$(SkipPlcTests)' == 'true'">
+    <IsTestProject>false</IsTestProject>
+    <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
+  </PropertyGroup>
+
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
