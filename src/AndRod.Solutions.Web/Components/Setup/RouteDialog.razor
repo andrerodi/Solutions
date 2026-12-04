@@ -45,6 +45,14 @@
     [Parameter]
     public RouteId? Id { get; set; }
 
+    /// <summary>For a new route: the data source to preselect.</summary>
+    [Parameter]
+    public DataSourceId? SourceId { get; set; }
+
+    /// <summary>For a new route: the data target to preselect.</summary>
+    [Parameter]
+    public DataTargetId? TargetId { get; set; }
+
     private IReadOnlyList<DataSourceSummary> _sources = [];
     private IReadOnlyList<DataTargetSummary> _targets = [];
 
@@ -73,6 +81,16 @@
             else
             {
                 Errors = ResultMessages.Of(details);
+            }
+        }
+        else if (SourceId is { } preselectedSource)
+        {
+            _sourceId = preselectedSource.Value;
+
+            if (TargetId is { } preselectedTarget)
+            {
+                _targetIds = [preselectedTarget.Value];
+                _name = $"{SourceName(_sourceId)} → {TargetName(preselectedTarget.Value)}";
             }
         }
         else if (_sources.Count == 1)

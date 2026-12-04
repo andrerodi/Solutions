@@ -1,0 +1,444 @@
+/* The flow board: sources (cyan) → routes (violet) → targets (amber), with health shown as a glow. */
+
+.flow-board {
+    --flow-source: #22d3ee;
+    --flow-route: #a78bfa;
+    --flow-target: #f59e0b;
+    --flow-ok: #22c55e;
+    --flow-warn: #f59e0b;
+    --flow-bad: #ef4444;
+    --flow-unknown: #94a3b8;
+    --flow-card: color-mix(in srgb, var(--mud-palette-surface) 88%, transparent);
+    --flow-border: color-mix(in srgb, var(--mud-palette-text-primary) 10%, transparent);
+
+    position: relative;
+    height: calc(100vh - 64px - 48px);
+    min-height: 520px;
+    border-radius: 20px;
+    overflow: hidden;
+    border: 1px solid var(--flow-border);
+    background:
+        radial-gradient(circle at 8% 12%, color-mix(in srgb, var(--flow-source) 16%, transparent), transparent 42%),
+        radial-gradient(circle at 50% 100%, color-mix(in srgb, var(--flow-route) 14%, transparent), transparent 45%),
+        radial-gradient(circle at 95% 20%, color-mix(in srgb, var(--flow-target) 12%, transparent), transparent 40%),
+        var(--mud-palette-background);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, white 6%, transparent);
+}
+
+.flow-board ::deep .flow-canvas {
+    position: absolute;
+    inset: 0;
+}
+
+.flow-board ::deep .diagram-grid {
+    opacity: .5;
+}
+
+/* ------------------------------------------------------------ floating glass panels */
+
+.glass {
+    background: color-mix(in srgb, var(--mud-palette-surface) 70%, transparent);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    border: 1px solid var(--flow-border);
+    box-shadow: 0 10px 30px -12px rgba(0, 0, 0, .35);
+}
+
+.flow-toolbar {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    z-index: 5;
+    white-space: nowrap;
+}
+
+.flow-toolbar-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 6px 0 4px;
+    font-weight: 600;
+    letter-spacing: .02em;
+    background: linear-gradient(90deg, var(--flow-source), var(--flow-route), var(--flow-target));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.flow-toolbar-title ::deep .mud-icon-root {
+    color: var(--flow-route);
+}
+
+.flow-toolbar ::deep .flow-add.source,
+.flow-toolbar ::deep .flow-add.source .mud-button-root { color: var(--flow-source); }
+.flow-toolbar ::deep .flow-add.route { color: var(--flow-route); }
+.flow-toolbar ::deep .flow-add.target,
+.flow-toolbar ::deep .flow-add.target .mud-button-root { color: var(--flow-target); }
+
+.flow-toolbar ::deep .mud-button-outlined {
+    border: none;
+    border-radius: 999px;
+    color: var(--mud-palette-text-secondary);
+}
+
+.flow-hint {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: .78rem;
+    color: var(--mud-palette-text-secondary);
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.flow-hint kbd {
+    font-family: inherit;
+    font-size: .72rem;
+    padding: 1px 6px;
+    border-radius: 6px;
+    border: 1px solid var(--flow-border);
+    background: var(--mud-palette-background);
+}
+
+.flow-hint-sep {
+    opacity: .4;
+}
+
+.flow-hint-port {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 2px solid var(--flow-route);
+    box-shadow: 0 0 8px var(--flow-route);
+}
+
+.flow-board ::deep .flow-navigator {
+    background: color-mix(in srgb, var(--mud-palette-surface) 70%, transparent) !important;
+    backdrop-filter: blur(14px) saturate(140%);
+    border: 1px solid var(--flow-border) !important;
+    box-shadow: 0 10px 30px -12px rgba(0, 0, 0, .35);
+    position: absolute;
+    right: 16px;
+    bottom: 16px;
+    border-radius: 14px;
+    overflow: hidden;
+}
+
+.flow-board ::deep .flow-navigator .current-view {
+    border-radius: 6px;
+}
+
+.flow-empty {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    padding: 32px 40px;
+    border-radius: 24px;
+    text-align: center;
+    max-width: 420px;
+    z-index: 4;
+}
+
+.flow-empty ::deep .flow-empty-icon {
+    font-size: 56px;
+    color: var(--flow-route);
+    filter: drop-shadow(0 0 18px var(--flow-route));
+    margin-bottom: 8px;
+}
+
+/* ------------------------------------------------------------ nodes */
+
+.flow-board ::deep .flow-node {
+    --accent: var(--flow-route);
+    --health: var(--flow-unknown);
+
+    position: relative;
+    width: 260px;
+    padding: 12px 14px 8px;
+    border-radius: 16px;
+    background:
+        linear-gradient(160deg, color-mix(in srgb, var(--accent) 14%, transparent), transparent 55%),
+        var(--flow-card);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--flow-border));
+    box-shadow:
+        0 12px 32px -14px rgba(0, 0, 0, .45),
+        0 0 0 0 transparent;
+    transition: box-shadow .25s ease, border-color .25s ease;
+    color: var(--mud-palette-text-primary);
+}
+
+.flow-board ::deep .flow-node.source { --accent: var(--flow-source); }
+.flow-board ::deep .flow-node.route { --accent: var(--flow-route); width: 220px; }
+.flow-board ::deep .flow-node.target { --accent: var(--flow-target); }
+
+.flow-board ::deep .flow-node.health-ok { --health: var(--flow-ok); }
+.flow-board ::deep .flow-node.health-warn { --health: var(--flow-warn); }
+.flow-board ::deep .flow-node.health-bad { --health: var(--flow-bad); }
+
+/* A colored bar on top, like a status LED strip. */
+.flow-board ::deep .flow-node::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: 18px;
+    right: 18px;
+    height: 3px;
+    border-radius: 0 0 4px 4px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: .9;
+}
+
+.flow-board ::deep .diagram-node:hover .flow-node {
+    box-shadow: 0 18px 40px -14px rgba(0, 0, 0, .5), 0 0 24px -6px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.flow-board ::deep .flow-node.selected {
+    border-color: var(--accent);
+    box-shadow:
+        0 18px 40px -14px rgba(0, 0, 0, .5),
+        0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent),
+        0 0 32px -4px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.flow-board ::deep .flow-node.health-bad {
+    border-color: color-mix(in srgb, var(--flow-bad) 55%, var(--flow-border));
+}
+
+.flow-board ::deep .flow-node.entering {
+    animation: flow-node-in .6s cubic-bezier(.2, .9, .3, 1.2) both;
+}
+
+/* No transform: the library measures the ports once, right after rendering, so a moving card would
+   leave its links behind. */
+@keyframes flow-node-in {
+    from {
+        opacity: 0;
+        filter: blur(6px);
+    }
+}
+
+.flow-board ::deep .flow-node-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.flow-board ::deep .flow-node-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.flow-board ::deep .flow-node-title {
+    min-width: 0;
+    flex: 1;
+}
+
+.flow-board ::deep .flow-node-name {
+    font-weight: 600;
+    font-size: .95rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.flow-board ::deep .flow-node-kind {
+    font-size: .68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--accent);
+    opacity: .9;
+}
+
+.flow-board ::deep .flow-health-dot {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--health);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--health) 22%, transparent), 0 0 12px var(--health);
+}
+
+.flow-board ::deep .health-ok .flow-health-dot {
+    animation: flow-pulse 2.4s ease-in-out infinite;
+}
+
+.flow-board ::deep .health-bad .flow-health-dot {
+    animation: flow-pulse .9s ease-in-out infinite;
+}
+
+@keyframes flow-pulse {
+    50% {
+        box-shadow: 0 0 0 6px color-mix(in srgb, var(--health) 0%, transparent), 0 0 18px var(--health);
+    }
+}
+
+.flow-board ::deep .flow-node-detail {
+    margin-top: 10px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    font-family: ui-monospace, "JetBrains Mono", "Cascadia Code", monospace;
+    font-size: .74rem;
+    color: var(--mud-palette-text-secondary);
+    background: color-mix(in srgb, var(--mud-palette-text-primary) 5%, transparent);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.flow-board ::deep .flow-node-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: 6px;
+    min-height: 30px;
+}
+
+.flow-board ::deep .flow-node-stat {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    font-size: .76rem;
+    color: var(--mud-palette-text-secondary);
+}
+
+.flow-board ::deep .flow-node-stat .mud-icon-root {
+    font-size: 15px;
+    opacity: .8;
+}
+
+.flow-board ::deep .flow-node-stat code {
+    font-size: .72rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.flow-board ::deep .flow-node-actions {
+    display: flex;
+    opacity: 0;
+    transform: translateX(6px);
+    transition: opacity .2s ease, transform .2s ease;
+}
+
+.flow-board ::deep .diagram-node:hover .flow-node-actions,
+.flow-board ::deep .flow-node.selected .flow-node-actions {
+    opacity: 1;
+    transform: none;
+}
+
+.flow-board ::deep .flow-node-actions .mud-icon-button {
+    padding: 4px;
+}
+
+/* ------------------------------------------------------------ ports */
+
+.flow-board ::deep .flow-port {
+    position: absolute;
+    top: 50%;
+    width: 16px;
+    height: 16px;
+    margin-top: -8px;
+    border-radius: 50%;
+    background: var(--mud-palette-surface);
+    border: 2px solid var(--accent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent);
+    cursor: crosshair;
+    transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
+}
+
+.flow-board ::deep .flow-port.left { left: -9px; }
+.flow-board ::deep .flow-port.right { right: -9px; }
+
+.flow-board ::deep .flow-port.has-links {
+    background: var(--accent);
+}
+
+.flow-board ::deep .flow-port:hover {
+    transform: scale(1.35);
+    background: var(--accent);
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent), 0 0 18px var(--accent);
+}
+
+/* ------------------------------------------------------------ links */
+
+.flow-board ::deep .flow-link path[stroke-width] {
+    stroke-width: 2.5px;
+}
+
+.flow-board ::deep .flow-link.selected path[stroke-width],
+.flow-board ::deep .diagram-link:hover .flow-link path[stroke-width] {
+    stroke-width: 4px;
+}
+
+.flow-board ::deep .flow-link path {
+    stroke-linecap: round;
+    transition: stroke .3s ease;
+}
+
+.flow-board ::deep .flow-link.health-unknown path[stroke-width] {
+    stroke: var(--flow-unknown) !important;
+    stroke-dasharray: 2 8;
+    opacity: .7;
+}
+
+.flow-board ::deep .flow-link.health-ok path[stroke-width] {
+    stroke: var(--flow-ok) !important;
+    stroke-dasharray: 10 12;
+    animation: flow-dash .9s linear infinite;
+    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--flow-ok) 80%, transparent));
+}
+
+.flow-board ::deep .flow-link.health-warn path[stroke-width] {
+    stroke: var(--flow-warn) !important;
+    stroke-dasharray: 10 12;
+    animation: flow-dash 2.4s linear infinite;
+}
+
+.flow-board ::deep .flow-link.health-bad path[stroke-width] {
+    stroke: var(--flow-bad) !important;
+    stroke-dasharray: 4 8;
+    opacity: .8;
+}
+
+.flow-board ::deep .flow-link.draft path[stroke-width] {
+    stroke: var(--flow-route) !important;
+    stroke-dasharray: 6 8;
+    animation: flow-dash .5s linear infinite;
+    filter: drop-shadow(0 0 6px var(--flow-route));
+}
+
+@keyframes flow-dash {
+    to {
+        stroke-dashoffset: -22;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .flow-board ::deep * {
+        animation: none !important;
+    }
+}

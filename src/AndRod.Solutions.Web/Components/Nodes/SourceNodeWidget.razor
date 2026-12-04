@@ -1,0 +1,29 @@
+@using AndRod.Solutions.Application.DataSources.GetDataSources
+@using Blazor.Diagrams.Components.Renderers
+
+<FlowNodeCard Node="Node" Variant="source" Name="@Node.Source.Name" Kind="@Node.Source.Kind"
+              Icon="@(Node.Source.Kind == DataSourceKinds.S7_PLUS ? Icons.Material.Filled.Memory : Icons.Material.Filled.Sensors)"
+              Detail="@Node.Source.Endpoint">
+    <Stat>
+        <MudIcon Icon="@Icons.Material.Filled.DataObject" Size="Size.Small" />
+        @Node.Source.VariableCount @(Node.Source.VariableCount == 1 ? "variable" : "variables")
+    </Stat>
+    <Actions>
+        <MudIconButton Icon="@Icons.Material.Filled.DataObject" Size="Size.Small" title="Variables"
+                       OnClick="() => Node.Actions.EditVariablesAsync(Node.Source)" />
+        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" title="Edit"
+                       OnClick="() => Node.Actions.EditSourceAsync(Node.Source)" />
+        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                       Disabled="Node.Source.RouteNames.Count > 0"
+                       title="@(Node.Source.RouteNames.Count > 0 ? "Used by routes" : "Delete")"
+                       OnClick="() => Node.Actions.DeleteSourceAsync(Node.Source)" />
+    </Actions>
+    <Ports>
+        <PortRenderer Port="Node.Out" Class="flow-port" />
+    </Ports>
+</FlowNodeCard>
+
+@code {
+    [Parameter]
+    public SourceNode Node { get; set; } = default!;
+}

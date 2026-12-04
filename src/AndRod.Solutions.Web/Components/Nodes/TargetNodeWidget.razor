@@ -1,0 +1,28 @@
+@using AndRod.Solutions.Application.DataTargets.GetDataTargets
+@using Blazor.Diagrams.Components.Renderers
+
+<FlowNodeCard Node="Node" Variant="target" Name="@Node.Target.Name"
+              Kind="@(Node.Target.Kind == DataTargetKind.Mqtt ? "MQTT" : "RabbitMQ")"
+              Icon="@(Node.Target.Kind == DataTargetKind.Mqtt ? Icons.Material.Filled.Podcasts : Icons.Material.Filled.Hive)"
+              Detail="@Node.Target.Broker">
+    <Stat>
+        <MudIcon Icon="@Icons.Material.Filled.Tag" Size="Size.Small" />
+        <code title="@Node.Target.Destination">@Node.Target.Destination</code>
+    </Stat>
+    <Actions>
+        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" title="Edit"
+                       OnClick="() => Node.Actions.EditTargetAsync(Node.Target)" />
+        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                       Disabled="Node.Target.RouteNames.Count > 0"
+                       title="@(Node.Target.RouteNames.Count > 0 ? "Used by routes" : "Delete")"
+                       OnClick="() => Node.Actions.DeleteTargetAsync(Node.Target)" />
+    </Actions>
+    <Ports>
+        <PortRenderer Port="Node.In" Class="flow-port" />
+    </Ports>
+</FlowNodeCard>
+
+@code {
+    [Parameter]
+    public TargetNode Node { get; set; } = default!;
+}

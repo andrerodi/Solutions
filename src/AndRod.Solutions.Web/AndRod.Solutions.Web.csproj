@@ -17,6 +17,7 @@
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
     <PackageReference Include="OpenTelemetry.Instrumentation.EntityFrameworkCore" Version="1.21.0-beta.2" />
+    <PackageReference Include="Z.Blazor.Diagrams" Version="3.0.5" />
   </ItemGroup>
 
   <ItemGroup>
@@ -31,11 +32,6 @@
 
   <ItemGroup>
     <!-- The licenses of shipped third-party components (S7CommPlusDriver is LGPL) go with the product. -->
-    <None
-      Include="..\..\THIRD-PARTY-NOTICES.md"
-      Link="THIRD-PARTY-NOTICES.md"
-      CopyToOutputDirectory="PreserveNewest"
-      CopyToPublishDirectory="PreserveNewest"
-    />
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

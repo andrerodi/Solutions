@@ -1,0 +1,23 @@
+@using Blazor.Diagrams.Components.Renderers
+
+<FlowNodeCard Node="Node" Variant="route" Name="@Node.Route.Name" Kind="Route" Icon="@Icons.Material.Filled.AltRoute">
+    <Stat>
+        <MudIcon Icon="@Icons.Material.Filled.CallSplit" Size="Size.Small" />
+        @Node.Route.Targets.Count @(Node.Route.Targets.Count == 1 ? "target" : "targets")
+    </Stat>
+    <Actions>
+        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" title="Edit"
+                       OnClick="() => Node.Actions.EditRouteAsync(Node.Route)" />
+        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" title="Delete"
+                       OnClick="() => Node.Actions.DeleteRouteAsync(Node.Route)" />
+    </Actions>
+    <Ports>
+        <PortRenderer Port="Node.In" Class="flow-port" />
+        <PortRenderer Port="Node.Out" Class="flow-port" />
+    </Ports>
+</FlowNodeCard>
+
+@code {
+    [Parameter]
+    public RouteNode Node { get; set; } = default!;
+}
