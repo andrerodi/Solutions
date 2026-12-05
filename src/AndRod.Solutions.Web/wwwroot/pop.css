@@ -311,3 +311,70 @@
         animation: none !important;
     }
 }
+
+/* ------------------------------------------------------------ app bar */
+
+/* A calm surface bar with the flow (source → route → target) as a strip along its bottom. */
+.pop-appbar.mud-appbar {
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    border-bottom: 1px solid color-mix(in srgb, var(--mud-palette-text-primary) 8%, transparent);
+}
+
+.pop-appbar::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 -1px 0;
+    height: 3px;
+    background: linear-gradient(90deg,
+        var(--mud-palette-tertiary),
+        var(--mud-palette-primary),
+        var(--mud-palette-warning-lighten));
+}
+
+.pop-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.pop-brand-mark {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    color: var(--mud-palette-white);
+    background: linear-gradient(135deg,
+        var(--mud-palette-tertiary),
+        var(--mud-palette-primary) 55%,
+        var(--mud-palette-warning-lighten));
+    box-shadow: 0 4px 10px -4px rgba(0, 0, 0, .35);
+    transition: transform .25s cubic-bezier(.2, .9, .3, 1.4);
+}
+
+.pop-brand:hover .pop-brand-mark {
+    transform: rotate(-8deg) scale(1.06);
+}
+
+.pop-brand-name {
+    font-size: 1.35rem;
+    font-weight: 800;
+    letter-spacing: -.01em;
+    background: linear-gradient(90deg, var(--mud-palette-tertiary), var(--mud-palette-primary));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.pop-brand-suffix {
+    align-self: flex-end;
+    margin-bottom: 5px;
+    font-size: .7rem;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--mud-palette-text-secondary);
+}
