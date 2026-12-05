@@ -3,10 +3,10 @@ using Mediator;
 
 namespace AndRod.Solutions.Application.DataSources.GetDataSources;
 
-/// <summary>Lists all data sources for the setup page, ordered by name.</summary>
+/// <summary>Lists all data sources for the node board, ordered by name.</summary>
 public sealed record GetDataSourcesQuery : IQuery<IReadOnlyList<DataSourceSummary>>;
 
-/// <summary>A data source as listed on the setup page.</summary>
+/// <summary>A data source as listed on the node board.</summary>
 /// <param name="Kind">The protocol, one of <see cref="DataSourceKinds"/>.</param>
 /// <param name="Endpoint">Where it connects to, e.g. <c>opc.tcp://plc:4840</c>.</param>
 /// <param name="RouteNames">The routes that read from it; it cannot be deleted while there are any.</param>
