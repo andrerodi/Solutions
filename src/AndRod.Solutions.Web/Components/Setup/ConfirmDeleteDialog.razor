@@ -10,7 +10,7 @@
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel">Cancel</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Error" Class="pop-save"
+        <MudButton Variant="Variant.Filled" Color="Color.Error" Class="pop-button"
                    StartIcon="@(_deleting ? null : Icons.Material.Filled.DeleteForever)" Disabled="_deleting" OnClick="DeleteAsync">
             @(_deleting ? "Deleting…" : "Delete")
         </MudButton>

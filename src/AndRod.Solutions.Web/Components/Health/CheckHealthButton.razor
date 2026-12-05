@@ -3,7 +3,9 @@
 @* Checks all data sources and data targets now instead of waiting for the next round. *@
 
 <MudTooltip Text="Check availability of all data sources and targets now">
-    <MudButton Variant="Variant.Outlined" Disabled="_checking" OnClick="CheckAsync"
+    <MudButton Variant="@(Compact ? Variant.Text : Variant.Filled)" Color="Color.Primary"
+               Size="@(Compact ? Size.Small : Size.Medium)" Class="@(Compact ? null : "pop-button")"
+               Disabled="_checking" OnClick="CheckAsync"
                StartIcon="@(_checking ? null : Icons.Material.Filled.MonitorHeart)">
         @if (_checking)
         {
@@ -15,6 +17,10 @@
 
 @code {
     private bool _checking;
+
+    /// <summary>Whether it sits in a toolbar of small text buttons rather than on its own.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
 
     private async Task CheckAsync()
     {

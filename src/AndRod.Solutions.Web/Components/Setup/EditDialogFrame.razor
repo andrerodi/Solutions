@@ -18,7 +18,7 @@
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="() => MudDialog.Cancel()">Cancel</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="pop-save"
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="pop-button"
                    StartIcon="@(Saving ? null : Icons.Material.Filled.Check)"
                    Disabled="Loading || Saving" OnClick="OnSave">
             @(Saving ? "Saving…" : "Save")

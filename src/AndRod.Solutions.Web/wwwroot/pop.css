@@ -187,7 +187,7 @@
     border-top: 1px solid color-mix(in srgb, var(--mud-palette-text-primary) 8%, transparent);
 }
 
-.pop-dialog .pop-save {
+.pop-button {
     --pop-button: var(--pop-accent);
 
     padding-inline: 22px;
@@ -199,12 +199,12 @@
     transition: transform .15s ease, box-shadow .2s ease;
 }
 
-.pop-dialog .pop-save:hover:not(:disabled) {
+.pop-button:hover:not(:disabled) {
     transform: translateY(-2px);
     box-shadow: 0 6px 14px -4px rgba(0, 0, 0, .35);
 }
 
-.pop-dialog .pop-save:disabled {
+.pop-button:disabled {
     opacity: .5;
     box-shadow: none;
 }
