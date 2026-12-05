@@ -1,5 +1,6 @@
 using System.Diagnostics.Metrics;
 using AndRod.Solutions.Base.Telemetry;
+using AndRod.Solutions.Domain.DataPoints;
 using AndRod.Solutions.Infrastructure.S7Plus.Health;
 
 namespace AndRod.Solutions.Infrastructure.S7Plus;
@@ -22,6 +23,10 @@ internal sealed class S7PlusMetrics
     /// <summary>How a read's refresh period relates to the source's intervals: on_time, near or late.</summary>
     public const string TAG_READ_CLASS = "androd.s7plus.read_class";
 
+    public const string TAG_QUALITY = "androd.data_point.quality";
+
+    private readonly Counter<long> _received;
+
     private readonly Histogram<double> _passDuration;
     private readonly Gauge<int> _polledTags;
     private readonly Histogram<double> _refreshPeriod;
@@ -33,6 +38,12 @@ internal sealed class S7PlusMetrics
         ArgumentNullException.ThrowIfNull(meterFactory);
 
         Meter meter = meterFactory.Create(METER_NAME);
+
+        _received = meter.CreateCounter<long>(
+            "androd.s7plus.datapoints.received",
+            "{datapoint}",
+            "Data points handed to the readers of a data source: one per variable whose value or quality changed, by quality."
+        );
 
         _passDuration = meter.CreateHistogram(
             "androd.s7plus.pass.duration",
@@ -67,6 +78,19 @@ internal sealed class S7PlusMetrics
         );
     }
 
+    /// <summary>Counts <paramref name="count"/> data points of <paramref name="quality"/> handed out for a data source.</summary>
+    public void RecordReceived(string sourceId, DataQuality quality, int count)
+    {
+        if (count > 0)
+        {
+            _received.Add(
+                count,
+                new KeyValuePair<string, object?>(TAG_SOURCE_ID, sourceId),
+                new KeyValuePair<string, object?>(TAG_QUALITY, QualityTag(quality))
+            );
+        }
+    }
+
     public void RecordPass(string host, TimeSpan duration, int tagCount)
     {
         KeyValuePair<string, object?> tag = new(TAG_HOST, host);
@@ -90,6 +114,16 @@ internal sealed class S7PlusMetrics
             new(TAG_HOST, host),
             error is null ? null : MetricConventions.ErrorType(error)
         );
+
+    /// <summary>Constant strings, so tagging allocates nothing; the same values as the OPC UA meter.</summary>
+    private static string QualityTag(DataQuality quality) =>
+        quality switch
+        {
+            DataQuality.Good => "good",
+            DataQuality.Uncertain => "uncertain",
+            DataQuality.Bad => "bad",
+            _ => "unknown",
+        };
 
     /// <summary>Constant strings, so tagging allocates nothing.</summary>
     private static string ReadClassTag(ReadClass readClass) =>
