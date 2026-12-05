@@ -1,4 +1,5 @@
-@* The look of every node on the flow board: an accent by kind, a health glow, and actions shown on hover. *@
+@* The look of every node on the flow board: an accent by kind, a health glow, live counts, and actions shown on hover. *@
+@using AndRod.Solutions.Infrastructure.FlowStatistics
 
 <div class="flow-node @Variant @FlowHealth.CssClass(Node.Health) @(Node.Selected ? "selected" : "") @(Node.EnterDelay is null ? "" : "entering")"
      style="@(Node.EnterDelay is { } delay ? $"animation-delay: {delay}ms" : "")">
@@ -15,6 +16,26 @@
     {
         <div class="flow-node-detail" title="@Detail">@Detail</div>
     }
+
+    @* Always rendered, so the card keeps its height (and its ports their place) when the first count arrives. *@
+    <div class="flow-node-counts">
+        <span class="flow-pill total" title="@TotalTitle">
+            <MudIcon Icon="@CountIcon" Size="Size.Small" />
+            <b>@FlowCountText.Compact(Node.Count?.Total ?? 0)</b> @CountVerb
+        </span>
+        <span class="flow-pill rate @(Node.Count?.Rate > 0 ? "live" : "")"
+              title="@($"Average over the last {FlowCounter.RateWindow.TotalSeconds:0} seconds")">
+            <span class="flow-live-dot"></span>
+            @FlowCountText.Rate(Node.Count?.Rate ?? 0)
+        </span>
+        @if (Node.Count is { Failed: > 0 } count)
+        {
+            <span class="flow-pill failed" title="@($"{count.Failed:N0} data points could not be sent since start")">
+                <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Size="Size.Small" />
+                <b>@FlowCountText.Compact(count.Failed)</b> failed
+            </span>
+        }
+    </div>
 
     <div class="flow-node-foot">
         <span class="flow-node-stat">@Stat</span>
@@ -55,4 +76,22 @@
 
     [Parameter]
     public RenderFragment? Ports { get; set; }
+
+    private string CountVerb =>
+        Variant switch
+        {
+            "source" => "received",
+            "route" => "forwarded",
+            _ => "sent",
+        };
+
+    private string CountIcon =>
+        Variant switch
+        {
+            "source" => Icons.Material.Filled.SouthEast,
+            "route" => Icons.Material.Filled.East,
+            _ => Icons.Material.Filled.NorthEast,
+        };
+
+    private string TotalTitle => $"{Node.Count?.Total ?? 0:N0} data points {CountVerb} since start";
 }

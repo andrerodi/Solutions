@@ -308,6 +308,82 @@
     text-overflow: ellipsis;
 }
 
+/* Live counts: total, rate and failures since start, as pills. Never wraps, so the card keeps its height. */
+.flow-board ::deep .flow-node-counts {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 8px;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.flow-board ::deep .flow-pill {
+    --pill: var(--accent);
+
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 999px;
+    font-size: .72rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--mud-palette-text-secondary);
+    background: color-mix(in srgb, var(--pill) 12%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pill) 28%, transparent);
+    transition: color .3s ease, background .3s ease, box-shadow .3s ease;
+}
+
+.flow-board ::deep .flow-pill b {
+    font-weight: 700;
+    color: var(--mud-palette-text-primary);
+}
+
+.flow-board ::deep .flow-pill .mud-icon-root {
+    font-size: 13px;
+    color: var(--pill);
+}
+
+.flow-board ::deep .flow-pill.rate {
+    --pill: var(--flow-unknown);
+}
+
+.flow-board ::deep .flow-pill.rate.live {
+    --pill: var(--flow-ok);
+    color: var(--mud-palette-text-primary);
+    font-weight: 600;
+}
+
+.flow-board ::deep .flow-live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--pill);
+}
+
+.flow-board ::deep .flow-pill.live .flow-live-dot {
+    box-shadow: 0 0 6px var(--pill);
+    animation: flow-live 1.2s ease-in-out infinite;
+}
+
+@keyframes flow-live {
+    50% {
+        opacity: .35;
+        transform: scale(.7);
+    }
+}
+
+.flow-board ::deep .flow-pill.failed {
+    --pill: var(--flow-bad);
+    color: var(--flow-bad);
+}
+
+.flow-board ::deep .flow-pill.failed b {
+    color: var(--flow-bad);
+}
+
 .flow-board ::deep .flow-node-foot {
     display: flex;
     align-items: center;
