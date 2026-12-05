@@ -1,0 +1,22 @@
+@* A group of fields in a dialog, under a small heading in the dialog's accent. *@
+
+<section class="pop-section">
+    <div class="pop-section-title">
+        <MudIcon Icon="@Icon" Size="Size.Small" />
+        <span>@Title</span>
+    </div>
+    <MudStack Spacing="3">
+        @ChildContent
+    </MudStack>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Icon { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public RenderFragment ChildContent { get; set; } = default!;
+}

@@ -1,0 +1,301 @@
+/* Dialogs and panels that pop: cards in the color of what they are about, like the cards on the node board.
+   The accent class comes from PopAccent; all colors come from the MudBlazor palette. Each accent also takes the
+   place of "primary" inside its element, so inputs, checkboxes and buttons follow it. */
+
+:root {
+    --pop-accent: var(--mud-palette-primary);
+}
+
+.pop-dialog {
+    position: relative;
+    border-radius: 22px !important;
+    border: 1px solid color-mix(in srgb, var(--pop-accent) 28%, transparent);
+    box-shadow: 0 12px 32px -12px rgba(0, 0, 0, .45) !important;
+    animation: pop-dialog-in .45s cubic-bezier(.2, .9, .3, 1.25) both !important;
+}
+
+.pop-source {
+    --pop-accent: var(--mud-palette-tertiary);
+    --mud-palette-primary: var(--mud-palette-tertiary);
+    --mud-palette-primary-rgb: var(--mud-palette-tertiary-rgb);
+    --mud-palette-primary-text: var(--mud-palette-tertiary-text);
+    --mud-palette-primary-hover: var(--mud-palette-tertiary-hover);
+    --mud-palette-primary-darken: var(--mud-palette-tertiary-darken);
+    --mud-palette-primary-lighten: var(--mud-palette-tertiary-lighten);
+}
+
+/* Routes are primary already. */
+.pop-route {
+    --pop-accent: var(--mud-palette-primary);
+}
+
+.pop-target {
+    --pop-accent: var(--mud-palette-warning-lighten);
+    --mud-palette-primary: var(--mud-palette-warning-lighten);
+    --mud-palette-primary-rgb: var(--mud-palette-warning-rgb);
+    --mud-palette-primary-text: var(--mud-palette-dark);
+    --mud-palette-primary-hover: var(--mud-palette-warning-hover);
+    --mud-palette-primary-darken: var(--mud-palette-warning);
+    --mud-palette-primary-lighten: var(--mud-palette-warning-lighten);
+}
+
+.pop-danger {
+    --pop-accent: var(--mud-palette-error);
+}
+
+/* A colored strip on top, like the status LED strip of the node cards. */
+.pop-dialog::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: 28px;
+    right: 28px;
+    height: 4px;
+    border-radius: 0 0 6px 6px;
+    background: linear-gradient(90deg, transparent, var(--pop-accent), transparent);
+    opacity: .8;
+}
+
+@keyframes pop-dialog-in {
+    from {
+        opacity: 0;
+        transform: translateY(18px) scale(.94);
+        filter: blur(6px);
+    }
+}
+
+/* The backdrop blurs the page behind. */
+.mud-dialog-container:has(.pop-dialog) .mud-overlay {
+    backdrop-filter: blur(6px) saturate(1.2);
+    -webkit-backdrop-filter: blur(6px) saturate(1.2);
+}
+
+/* ------------------------------------------------------------ title (PopTitle) */
+
+.pop-dialog .mud-dialog-title {
+    padding: 26px 28px 10px;
+}
+
+.pop-title {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-width: 0;
+}
+
+.pop-title-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 15px;
+    color: var(--pop-accent);
+    background: color-mix(in srgb, var(--pop-accent) 18%, transparent);
+    box-shadow:
+        inset 0 0 0 1px color-mix(in srgb, var(--pop-accent) 40%, transparent);
+    animation: pop-icon-in .6s .1s cubic-bezier(.2, .9, .3, 1.4) both;
+}
+
+@keyframes pop-icon-in {
+    from {
+        opacity: 0;
+        transform: scale(.4) rotate(-20deg);
+    }
+}
+
+.pop-title-heading {
+    min-width: 0;
+}
+
+.pop-title-kind {
+    font-size: .7rem;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--pop-accent);
+}
+
+.pop-title-text {
+    font-size: 1.3rem;
+    font-weight: 600;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pop-title-large .pop-title-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 18px;
+}
+
+.pop-title-large .pop-title-text {
+    font-size: 2rem;
+    font-weight: 700;
+}
+
+.pop-dialog .pop-title {
+    padding-right: 32px; /* room for the close button */
+}
+
+.pop-dialog .mud-dialog-title .mud-button-close {
+    top: 22px;
+    right: 18px;
+}
+
+/* ------------------------------------------------------------ content */
+
+.pop-dialog .mud-dialog-content {
+    padding: 8px 28px 20px;
+}
+
+.pop-section + .pop-section {
+    margin-top: 26px;
+}
+
+.pop-section-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--mud-palette-text-secondary);
+}
+
+.pop-section-title .mud-icon-root {
+    color: var(--pop-accent);
+}
+
+/* A line that fades out after the heading. */
+.pop-section-title::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    margin-left: 6px;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--pop-accent) 50%, transparent), transparent);
+}
+
+/* ------------------------------------------------------------ actions */
+
+.pop-dialog .mud-dialog-actions {
+    padding: 14px 24px 20px;
+    border-top: 1px solid color-mix(in srgb, var(--mud-palette-text-primary) 8%, transparent);
+}
+
+.pop-dialog .pop-save {
+    --pop-button: var(--pop-accent);
+
+    padding-inline: 22px;
+    border-radius: 12px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    background: linear-gradient(135deg, var(--pop-button), color-mix(in srgb, var(--pop-button) 70%, var(--mud-palette-white))) !important;
+    box-shadow: 0 4px 10px -4px rgba(0, 0, 0, .3);
+    transition: transform .15s ease, box-shadow .2s ease;
+}
+
+.pop-dialog .pop-save:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 14px -4px rgba(0, 0, 0, .35);
+}
+
+.pop-dialog .pop-save:disabled {
+    opacity: .5;
+    box-shadow: none;
+}
+
+/* ------------------------------------------------------------ panels */
+
+.pop-panel {
+    position: relative;
+    padding: 22px 24px 18px;
+    border-radius: 20px;
+    border: 1px solid color-mix(in srgb, var(--pop-accent) 28%, transparent);
+    background: var(--mud-palette-surface);
+    box-shadow: 0 10px 28px -14px rgba(0, 0, 0, .4);
+    animation: pop-panel-in .5s cubic-bezier(.2, .9, .3, 1.1) both;
+}
+
+.pop-panel::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: 28px;
+    right: 28px;
+    height: 4px;
+    border-radius: 0 0 6px 6px;
+    background: linear-gradient(90deg, transparent, var(--pop-accent), transparent);
+    opacity: .8;
+}
+
+@keyframes pop-panel-in {
+    from {
+        opacity: 0;
+        transform: translateY(14px);
+    }
+}
+
+.pop-panel-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+/* Tables sit on the panel, without a card of their own. */
+.pop-panel .mud-table {
+    background: transparent;
+}
+
+/* ------------------------------------------------------------ stat tiles */
+
+.pop-stat {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--pop-stat) 7%, transparent);
+    border: 1px solid color-mix(in srgb, var(--pop-stat) 22%, transparent);
+}
+
+.pop-stat-label {
+    font-size: .7rem;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--mud-palette-text-secondary);
+}
+
+.pop-stat-value {
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--pop-stat);
+    font-variant-numeric: tabular-nums;
+}
+
+.pop-stat-icon {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    color: var(--pop-stat);
+    background: color-mix(in srgb, var(--pop-stat) 16%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pop-stat) 35%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pop-dialog,
+    .pop-panel,
+    .pop-title-icon {
+        animation: none !important;
+    }
+}

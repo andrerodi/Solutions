@@ -7,8 +7,8 @@
     bool loading = HealthChecker.LastCheckedAt is null;
 }
 
-<MudStack Row AlignItems="AlignItems.Center" Class="mb-4">
-    <MudText Typo="Typo.h4">Overview</MudText>
+<MudStack Row AlignItems="AlignItems.Center" Class="mb-6" Wrap="Wrap.Wrap">
+    <PopTitle Icon="@Icons.Material.Filled.Dashboard" Kind="AndRod Solutions" Title="Overview" Large />
     <MudSpacer />
     @if (HealthChecker.LastCheckedAt is { } checkedAt)
     {
@@ -17,11 +17,18 @@
     <CheckHealthButton />
 </MudStack>
 
-<PartnerHealthTable Title="Data sources" Partners="Sorted(PartnerKind.DataSource)" Loading="loading"
-                    EmptyText="No data sources yet." />
-
-<PartnerHealthTable Title="Data targets" Partners="Sorted(PartnerKind.DataTarget)" Loading="loading"
-                    EmptyText="No data targets yet." />
+<MudGrid Spacing="4">
+    <MudItem xs="12" lg="6">
+        <PartnerHealthTable Title="Data sources" Accent="PopAccent.Source" Icon="@Icons.Material.Filled.Sensors"
+                            Partners="Sorted(PartnerKind.DataSource)" Loading="loading"
+                            EmptyText="No data sources yet." />
+    </MudItem>
+    <MudItem xs="12" lg="6">
+        <PartnerHealthTable Title="Data targets" Accent="PopAccent.Target" Icon="@Icons.Material.Filled.Podcasts"
+                            Partners="Sorted(PartnerKind.DataTarget)" Loading="loading"
+                            EmptyText="No data targets yet." />
+    </MudItem>
+</MudGrid>
 
 @code {
     // Unavailable first, so problems are seen without scrolling.

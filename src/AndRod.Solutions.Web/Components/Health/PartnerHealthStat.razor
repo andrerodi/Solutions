@@ -1,14 +1,12 @@
-@* One statistic tile: a count with a label and icon. *@
+@* One statistic tile: a count with a label and an icon badge, tinted in its color. *@
 
-<MudPaper Outlined Class="pa-4">
-    <MudStack Row AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
-        <MudStack Spacing="0">
-            <MudText Typo="Typo.caption" Color="Color.Secondary">@Label</MudText>
-            <MudText Typo="Typo.h4" Color="Color">@Value</MudText>
-        </MudStack>
-        <MudIcon Icon="@Icon" Color="Color" Size="Size.Large" />
-    </MudStack>
-</MudPaper>
+<div class="pop-stat" style="--pop-stat: @CssColor">
+    <div>
+        <div class="pop-stat-label">@Label</div>
+        <div class="pop-stat-value">@Value</div>
+    </div>
+    <div class="pop-stat-icon"><MudIcon Icon="@Icon" /></div>
+</div>
 
 @code {
     [Parameter, EditorRequired]
@@ -17,9 +15,17 @@
     [Parameter]
     public int Value { get; set; }
 
+    /// <summary>The color; <see cref="Color.Primary"/> is the accent of the panel it is on.</summary>
     [Parameter]
     public Color Color { get; set; } = Color.Default;
 
     [Parameter, EditorRequired]
     public string Icon { get; set; } = "";
+
+    private string CssColor =>
+        Color switch
+        {
+            Color.Default or Color.Inherit or Color.Transparent => "var(--mud-palette-text-disabled)",
+            _ => $"var(--mud-palette-{Color.ToString().ToLowerInvariant()})",
+        };
 }

@@ -10,8 +10,9 @@
 
 @* Creates an S7comm-Plus data source, or edits its name, PLC, login and poll intervals. *@
 
-<EditDialogFrame Loading="IsLoading" Saving="IsSaving" Errors="Errors" OnSave="SaveAsync">
-    <MudStack Spacing="3">
+<EditDialogFrame Accent="PopAccent.Source" Icon="@Icons.Material.Filled.Memory" Kind="S7comm-Plus source"
+                 Loading="IsLoading" Saving="IsSaving" Errors="Errors" OnSave="SaveAsync">
+    <DialogSection Title="Connection" Icon="@Icons.Material.Filled.Lan">
         <MudTextField @bind-Value="_name" Label="Name" Required Immediate
                       HelperText="3 to 100 letters, digits, spaces, '-' or '_'" />
         <MudTextField @bind-Value="_host" Label="Host" Required Immediate
@@ -21,6 +22,8 @@
             <MudSelectItem Value="S7PlusSecurityMode.Tls">TLS (newer firmware)</MudSelectItem>
             <MudSelectItem Value="S7PlusSecurityMode.LegacyChallenge">Legacy challenge (older firmware)</MudSelectItem>
         </MudSelect>
+    </DialogSection>
+    <DialogSection Title="Login" Icon="@Icons.Material.Filled.Key">
         <MudTextField @bind-Value="_userName" Label="User name" Immediate
                       HelperText="Only for PLCs with user management; leave empty otherwise" />
         <MudTextField @bind-Value="_password" Label="Password" InputType="InputType.Password" Immediate
@@ -29,6 +32,8 @@
         {
             <MudCheckBox @bind-Value="_clearPassword" Label="Remove the stored password" Dense />
         }
+    </DialogSection>
+    <DialogSection Title="Polling" Icon="@Icons.Material.Filled.Timer">
         <MudStack Row Spacing="3">
             <MudNumericField T="int" @bind-Value="_pollMs" Label="Poll interval (ms)" Immediate
                              Min="MinPollMs" Max="MaxPollMs" Step="100"
@@ -37,7 +42,7 @@
                              Min="MinPollMs" Max="MaxMaxPollMs" Step="100"
                              HelperText="No value may be older; else the source is reported unhealthy" />
         </MudStack>
-    </MudStack>
+    </DialogSection>
 </EditDialogFrame>
 
 @code {
