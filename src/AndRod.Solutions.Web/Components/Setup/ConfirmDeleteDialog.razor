@@ -1,8 +1,8 @@
 @* Asks before deleting, and deletes; a refusal (e.g. still used by a route) is shown here, not in a toast. *@
 
-<MudDialog>
+<MudDialog Class="@($"pop-dialog {PopAccent.Danger.Class()}")">
     <TitleContent>
-        <MudText Typo="Typo.h6">Delete @What</MudText>
+        <PopTitle Icon="@Icons.Material.Filled.DeleteForever" Kind="Cannot be undone" Title="@($"Delete {What}")" />
     </TitleContent>
     <DialogContent>
         <ErrorList Messages="_errors" />
@@ -10,7 +10,8 @@
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel">Cancel</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Error" Disabled="_deleting" OnClick="DeleteAsync">
+        <MudButton Variant="Variant.Filled" Color="Color.Error" Class="pop-button"
+                   StartIcon="@(_deleting ? null : Icons.Material.Filled.DeleteForever)" Disabled="_deleting" OnClick="DeleteAsync">
             @(_deleting ? "Deleting…" : "Delete")
         </MudButton>
     </DialogActions>

@@ -1,11 +1,14 @@
-@* The frame of a create or edit dialog (see EditDialogBase): progress while loading, the errors, then the fields,
-   and Cancel and Save. *@
+@* The frame of a create or edit dialog (see EditDialogBase): a title in the accent of what it edits, progress
+   while loading, the errors, then the fields, and Cancel and Save. *@
 
-<MudDialog>
+<MudDialog Class="@($"pop-dialog {Accent.Class()}")">
+    <TitleContent>
+        <PopTitle Icon="@Icon" Kind="@Kind" Title="@MudDialog.Title" />
+    </TitleContent>
     <DialogContent>
         @if (Loading)
         {
-            <MudProgressLinear Indeterminate Color="Color.Primary" />
+            <MudProgressLinear Indeterminate Color="Color.Primary" Rounded Class="my-4" />
         }
         else
         {
@@ -15,7 +18,9 @@
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="() => MudDialog.Cancel()">Cancel</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="Loading || Saving" OnClick="OnSave">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="pop-button"
+                   StartIcon="@(Saving ? null : Icons.Material.Filled.Check)"
+                   Disabled="Loading || Saving" OnClick="OnSave">
             @(Saving ? "Saving…" : "Save")
         </MudButton>
     </DialogActions>
@@ -24,6 +29,17 @@
 @code {
     [CascadingParameter]
     private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>The color of the dialog: that of what it edits.</summary>
+    [Parameter, EditorRequired]
+    public PopAccent Accent { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Icon { get; set; } = "";
+
+    /// <summary>What kind of thing is edited, e.g. <c>S7comm-Plus source</c>.</summary>
+    [Parameter, EditorRequired]
+    public string Kind { get; set; } = "";
 
     [Parameter, EditorRequired]
     public bool Loading { get; set; }

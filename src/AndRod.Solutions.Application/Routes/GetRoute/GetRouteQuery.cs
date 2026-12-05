@@ -9,7 +9,7 @@ namespace AndRod.Solutions.Application.Routes.GetRoute;
 /// <summary>Gets a route to edit it.</summary>
 public sealed record GetRouteQuery(RouteId Id) : IQuery<Result<RouteDetails>>;
 
-/// <summary>A route as edited on the setup page.</summary>
+/// <summary>A route as edited in its dialog.</summary>
 /// <param name="Version">Send it back with the update, so a concurrent edit is detected.</param>
 public sealed record RouteDetails(
     RouteId Id,

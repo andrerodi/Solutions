@@ -17,7 +17,11 @@
 
 @* Picks the variables of a data source by browsing its server or PLC. Each change is saved at once. *@
 
-<MudDialog>
+<MudDialog Class="@($"pop-dialog {PopAccent.Source.Class()}")">
+    <TitleContent>
+        <PopTitle Icon="@Icons.Material.Filled.DataObject" Kind="@(IsS7Plus ? "S7comm-Plus variables" : "OPC UA variables")"
+                        Title="@MudDialog.Title" />
+    </TitleContent>
     <DialogContent>
         <ErrorList Messages="_errors" />
 
@@ -70,7 +74,8 @@
         }
     </DialogContent>
     <DialogActions>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Close">Done</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="pop-button"
+                   StartIcon="@Icons.Material.Filled.Check" OnClick="Close">Done</MudButton>
     </DialogActions>
 </MudDialog>
 

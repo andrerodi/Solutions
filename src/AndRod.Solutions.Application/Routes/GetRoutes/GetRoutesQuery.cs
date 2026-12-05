@@ -5,10 +5,10 @@ using Mediator;
 
 namespace AndRod.Solutions.Application.Routes.GetRoutes;
 
-/// <summary>Lists all routes for the setup page, ordered by name.</summary>
+/// <summary>Lists all routes for the node board, ordered by name.</summary>
 public sealed record GetRoutesQuery : IQuery<IReadOnlyList<RouteSummary>>;
 
-/// <summary>A route as listed on the setup page.</summary>
+/// <summary>A route as listed on the node board.</summary>
 public sealed record RouteSummary(
     RouteId Id,
     string Name,

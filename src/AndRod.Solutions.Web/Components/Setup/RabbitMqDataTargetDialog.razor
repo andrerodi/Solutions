@@ -7,17 +7,20 @@
 
 @* Creates or edits a RabbitMQ data target. *@
 
-<EditDialogFrame Loading="IsLoading" Saving="IsSaving" Errors="Errors" OnSave="SaveAsync">
-    <MudStack Spacing="3">
+<EditDialogFrame Accent="PopAccent.Target" Icon="@Icons.Material.Filled.Hive" Kind="RabbitMQ target"
+                 Loading="IsLoading" Saving="IsSaving" Errors="Errors" OnSave="SaveAsync">
+    <DialogSection Title="Connection" Icon="@Icons.Material.Filled.Lan">
         <MudTextField @bind-Value="_name" Label="Name" Required Immediate />
         <MudTextField @bind-Value="_brokerUrl" Label="Broker URL" Required Immediate
                       Placeholder="amqp://broker:5672/vhost" HelperText="amqp:// or amqps:// (TLS)" />
+    </DialogSection>
+    <DialogSection Title="Delivery" Icon="@Icons.Material.Filled.Send">
         <MudTextField @bind-Value="_exchange" Label="Exchange" Immediate
                       HelperText="Leave empty for the default exchange" />
         <MudTextField @bind-Value="_routingKey" Label="Routing key" Required Immediate
                       Placeholder="plant.{sourceName}.{variableName}"
                       HelperText="@($"Placeholders: {string.Join(", ", TopicTemplate.KnownPlaceholders.Select(p => $"{{{p}}}"))}")" />
-    </MudStack>
+    </DialogSection>
 </EditDialogFrame>
 
 @code {

@@ -7,7 +7,7 @@ namespace AndRod.Solutions.Application.DataSources.OpcUa.GetOpcUaDataSource;
 /// <summary>Gets an OPC UA data source to edit it.</summary>
 public sealed record GetOpcUaDataSourceQuery(DataSourceId Id) : IQuery<Result<OpcUaDataSourceDetails>>;
 
-/// <summary>An OPC UA data source as edited on the setup page. The password itself is never returned.</summary>
+/// <summary>An OPC UA data source as edited in its dialog. The password itself is never returned.</summary>
 /// <param name="Version">Send it back with the update, so a concurrent edit is detected.</param>
 /// <param name="UserName">The user to log in as; empty for anonymous access.</param>
 /// <param name="HasPassword">Whether a password is stored; an update without a new password keeps it.</param>

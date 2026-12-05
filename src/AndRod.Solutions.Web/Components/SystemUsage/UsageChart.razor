@@ -1,7 +1,9 @@
 @* A line chart of the system page over the recent history; a gap where a value is missing. *@
 
-<MudPaper Outlined Class="pa-4">
-    <MudText Typo="Typo.subtitle1">@Title</MudText>
+<div class="pop-panel pop-route">
+    <div class="pop-panel-head">
+        <PopTitle Icon="@Icon" Kind="Trend" Title="@Title" />
+    </div>
     @if (Labels.Length < 2)
     {
         <MudText Typo="Typo.body2" Color="Color.Secondary" Class="py-8" Align="Align.Center">
@@ -13,7 +15,7 @@
         <MudChart T="double" ChartType="ChartType.Line" ChartSeries="_series" ChartLabels="Labels"
                   ChartOptions="_options" Height="220px" Width="100%" />
     }
-</MudPaper>
+</div>
 
 @code {
     /// <summary>The number of time labels along the X axis.</summary>
@@ -24,6 +26,9 @@
 
     [Parameter, EditorRequired]
     public string Title { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Icon { get; set; } = "";
 
     /// <summary>One time label per point.</summary>
     [Parameter, EditorRequired]

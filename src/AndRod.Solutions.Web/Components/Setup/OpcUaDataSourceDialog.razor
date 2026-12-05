@@ -7,8 +7,9 @@
 
 @* Creates an OPC UA data source, or edits its name, server and login. *@
 
-<EditDialogFrame Loading="IsLoading" Saving="IsSaving" Errors="Errors" OnSave="SaveAsync">
-    <MudStack Spacing="3">
+<EditDialogFrame Accent="PopAccent.Source" Icon="@Icons.Material.Filled.Sensors" Kind="OPC UA source"
+                 Loading="IsLoading" Saving="IsSaving" Errors="Errors" OnSave="SaveAsync">
+    <DialogSection Title="Connection" Icon="@Icons.Material.Filled.Lan">
         <MudTextField @bind-Value="_name" Label="Name" Required Immediate
                       HelperText="3 to 100 letters, digits, spaces, '-' or '_'" />
         <MudTextField @bind-Value="_endpointUrl" Label="Endpoint URL" Required Immediate
@@ -19,15 +20,13 @@
                 <MudSelectItem Value="policy">@policy</MudSelectItem>
             }
         </MudSelect>
+    </DialogSection>
+    <DialogSection Title="Login" Icon="@Icons.Material.Filled.Key">
         <MudTextField @bind-Value="_userName" Label="User name" Immediate
                       HelperText="Leave empty for anonymous access" />
-        @if (!string.IsNullOrWhiteSpace(_userName))
-        {
-            <MudTextField @bind-Value="_password" Label="Password" InputType="InputType.Password"
-                          Immediate
-                          HelperText="@(_hasPassword ? "Leave empty to keep the stored password" : "Required for this user")" />
-        }
-    </MudStack>
+        <MudTextField @bind-Value="_password" Label="Password" InputType="InputType.Password" Immediate
+                      Disabled="Anonymous" HelperText="@PasswordHelp" />
+    </DialogSection>
 </EditDialogFrame>
 
 @code {
@@ -77,6 +76,13 @@
 
         IsLoading = false;
     }
+
+    private bool Anonymous => string.IsNullOrWhiteSpace(_userName);
+
+    private string PasswordHelp =>
+        Anonymous ? "Enter a user name first"
+        : _hasPassword ? "Leave empty to keep the stored password"
+        : "Required for this user";
 
     // A stored policy that is not in the list, e.g. a full policy URI, stays selectable.
     private IEnumerable<string> SecurityPolicies() =>

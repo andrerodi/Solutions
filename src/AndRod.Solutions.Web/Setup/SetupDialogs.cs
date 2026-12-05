@@ -5,10 +5,10 @@ using MudBlazor;
 
 namespace AndRod.Solutions.Web.Setup;
 
-/// <summary>How the setup page opens its dialogs.</summary>
+/// <summary>How the pages open the create, edit and delete dialogs.</summary>
 public static class SetupDialogs
 {
-    /// <summary>The options of the setup dialogs.</summary>
+    /// <summary>The options of these dialogs.</summary>
     public static DialogOptions Options(MaxWidth maxWidth = MaxWidth.Small) =>
         new()
         {

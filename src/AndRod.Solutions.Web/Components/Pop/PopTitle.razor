@@ -1,0 +1,28 @@
+@* A title that pops: an icon badge in the accent around it, what kind of thing it is about, and the title. *@
+
+<div class="@(Large ? "pop-title pop-title-large" : "pop-title")">
+    <div class="pop-title-icon"><MudIcon Icon="@Icon" /></div>
+    <div class="pop-title-heading">
+        @if (!string.IsNullOrEmpty(Kind))
+        {
+            <div class="pop-title-kind">@Kind</div>
+        }
+        <div class="pop-title-text">@Title</div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Icon { get; set; } = "";
+
+    /// <summary>What kind of thing it is about, e.g. <c>S7comm-Plus source</c>.</summary>
+    [Parameter]
+    public string? Kind { get; set; }
+
+    [Parameter, EditorRequired]
+    public string? Title { get; set; }
+
+    /// <summary>Whether it is the title of a page rather than of a dialog or panel.</summary>
+    [Parameter]
+    public bool Large { get; set; }
+}

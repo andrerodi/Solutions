@@ -7,7 +7,7 @@ namespace AndRod.Solutions.Application.DataTargets.RabbitMq.GetRabbitMqDataTarge
 /// <summary>Gets a RabbitMQ data target to edit it.</summary>
 public sealed record GetRabbitMqDataTargetQuery(DataTargetId Id) : IQuery<Result<RabbitMqDataTargetDetails>>;
 
-/// <summary>A RabbitMQ data target as edited on the setup page.</summary>
+/// <summary>A RabbitMQ data target as edited in its dialog.</summary>
 /// <param name="Version">Send it back with the update, so a concurrent edit is detected.</param>
 public sealed record RabbitMqDataTargetDetails(
     DataTargetId Id,

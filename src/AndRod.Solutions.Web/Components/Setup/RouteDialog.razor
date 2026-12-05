@@ -11,16 +11,17 @@
 
 @* Creates or edits a route: one or more data sources to one or more data targets. *@
 
-<EditDialogFrame Loading="IsLoading" Saving="IsSaving" Errors="Errors" OnSave="SaveAsync">
+<EditDialogFrame Accent="PopAccent.Route" Icon="@Icons.Material.Filled.AltRoute" Kind="Route"
+                 Loading="IsLoading" Saving="IsSaving" Errors="Errors" OnSave="SaveAsync">
     @if (_sources.Count == 0 || _targets.Count == 0)
     {
         <MudAlert Severity="Severity.Info" Class="mb-4" Dense>
-            A route needs a data source and at least one data target. Create them on their tabs first.
+            A route needs a data source and at least one data target. Add them on the node board first.
         </MudAlert>
     }
 
-    <MudStack Spacing="3">
-        <MudTextField @bind-Value="_name" Label="Name" Required Immediate />
+    <MudTextField @bind-Value="_name" Label="Name" Required Immediate Class="mb-5" />
+    <DialogSection Title="Flow" Icon="@Icons.Material.Filled.CallSplit">
         @* Guids, not the strongly typed ids: MudSelect hashes default(T) while it registers its items, and an
            uninitialized Vogen id throws on that. *@
         <MudSelect T="Guid" @bind-SelectedValues="_sourceIds" MultiSelection Label="From data sources"
@@ -37,7 +38,7 @@
                 <MudSelectItem T="Guid" Value="target.Id.Value">@target.Name (@target.Broker)</MudSelectItem>
             }
         </MudSelect>
-    </MudStack>
+    </DialogSection>
 </EditDialogFrame>
 
 @code {

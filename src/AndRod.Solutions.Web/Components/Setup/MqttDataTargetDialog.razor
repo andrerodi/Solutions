@@ -9,19 +9,20 @@
 
 @* Creates or edits an MQTT data target, including the levels its topics are composed of and the minimum quality. *@
 
-<EditDialogFrame Loading="IsLoading" Saving="IsSaving" Errors="Errors" OnSave="SaveAsync">
-    <MudStack Spacing="3">
+<EditDialogFrame Accent="PopAccent.Target" Icon="@Icons.Material.Filled.Podcasts" Kind="MQTT target"
+                 Loading="IsLoading" Saving="IsSaving" Errors="Errors" OnSave="SaveAsync">
+    <DialogSection Title="Connection" Icon="@Icons.Material.Filled.Lan">
         <MudTextField @bind-Value="_name" Label="Name" Required Immediate />
         <MudTextField @bind-Value="_brokerUrl" Label="Broker URL" Required Immediate
                       Placeholder="mqtt://broker:1883" HelperText="mqtt:// or mqtts:// (TLS)" />
-
-        <MudText Typo="Typo.subtitle1" Class="mt-2">Topic</MudText>
+    </DialogSection>
+    <DialogSection Title="Topic" Icon="@Icons.Material.Filled.Tag">
         @LevelsEditor(_levels, allowEmpty: false)
         <MudText Typo="Typo.body2">
             Publishes to <code>@Preview(_levels)</code>
         </MudText>
-
-        <MudText Typo="Typo.subtitle1" Class="mt-2">Quality</MudText>
+    </DialogSection>
+    <DialogSection Title="Quality" Icon="@Icons.Material.Filled.FilterAlt">
         <MudSelect T="DataQuality" @bind-Value="_minimumQuality" Label="Minimum quality" Dense
                    Style="max-width: 20rem"
                    HelperText="Values of a worse quality are not published to the topic above.">
@@ -45,7 +46,7 @@
                 }
             </MudText>
         }
-    </MudStack>
+    </DialogSection>
 </EditDialogFrame>
 
 @code {
