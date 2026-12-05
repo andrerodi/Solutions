@@ -69,6 +69,7 @@ public static class DI
             .Validate(o => o.MaxBatchSize > 0, "RouteRunner:MaxBatchSize must be positive.")
             .ValidateOnStart();
 
+        services.TryAddSingleton<RouteMetrics>();
         services.AddHostedService<RouteRunner>();
 
         return services;

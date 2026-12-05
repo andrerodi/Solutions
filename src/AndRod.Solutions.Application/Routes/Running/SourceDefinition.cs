@@ -10,10 +10,12 @@ namespace AndRod.Solutions.Application.Routes.Running;
 /// <param name="Source">The data source, connected once however many routes read from it.</param>
 /// <param name="Targets">The targets of all its routes, each once, ordered by id.</param>
 /// <param name="RouteNames">The routes that read from the source. Only for logs.</param>
+/// <param name="RouteIds">The routes that read from the source, in the order of <paramref name="RouteNames"/>. Only for metrics.</param>
 internal sealed record SourceDefinition(
     DataSource Source,
     IReadOnlyList<DataTarget> Targets,
-    IReadOnlyList<string> RouteNames
+    IReadOnlyList<string> RouteNames,
+    IReadOnlyList<RouteId> RouteIds
 )
 {
     /// <summary>
@@ -26,7 +28,10 @@ internal sealed record SourceDefinition(
         IReadOnlyDictionary<DataTargetId, DataTarget> targets
     )
     {
-        Dictionary<DataSourceId, (Dictionary<DataTargetId, DataTarget> Targets, List<string> RouteNames)> grouped = [];
+        Dictionary<
+            DataSourceId,
+            (Dictionary<DataTargetId, DataTarget> Targets, List<string> RouteNames, List<RouteId> RouteIds)
+        > grouped = [];
 
         foreach (Route route in routes)
         {
@@ -42,7 +47,7 @@ internal sealed record SourceDefinition(
             {
                 if (!grouped.TryGetValue(routeSource.SourceId, out var group))
                 {
-                    group = ([], []);
+                    group = ([], [], []);
                     grouped.Add(routeSource.SourceId, group);
                 }
 
@@ -52,6 +57,7 @@ internal sealed record SourceDefinition(
                 }
 
                 group.RouteNames.Add(route.Name);
+                group.RouteIds.Add(route.Id);
             }
         }
 
@@ -60,7 +66,8 @@ internal sealed record SourceDefinition(
             .. grouped.Select(g => new SourceDefinition(
                 sources[g.Key],
                 [.. g.Value.Targets.Values.OrderBy(t => t.Id.Value)],
-                g.Value.RouteNames
+                g.Value.RouteNames,
+                g.Value.RouteIds
             )),
         ];
     }
