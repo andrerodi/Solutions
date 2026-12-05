@@ -7,6 +7,7 @@ using AndRod.Solutions.Infrastructure.S7Plus.Polling;
 using AndRod.Solutions.Infrastructure.S7Plus.Values;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
@@ -141,6 +142,32 @@ public sealed class S7PlusPollerTests : IAsyncLifetime
 
         Assert.Empty(Drain(subscription));
         Assert.Equal(3, _plc.Reads.Count);
+    }
+
+    [Fact]
+    public async Task Received_CountsOnlyTheVariablesThatChanged()
+    {
+        using MetricCollector<long> received = new(
+            _services.GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>(),
+            S7PlusMetrics.METER_NAME,
+            "androd.s7plus.datapoints.received"
+        );
+        _plc.AddLeaf("DB.A", 1);
+        _plc.AddLeaf("DB.B", 2);
+        await _poller.StartAsync(Ct);
+        S7PlusDataSource source = Source("Press", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "DB.A", "DB.B");
+        await using PollSubscription subscription = await _poller.SubscribeAsync(source, Ct);
+
+        await PassAsync();
+        await AdvanceToPassAsync(TimeSpan.FromSeconds(1));
+        _plc.Values["DB.A"] = LeafValue.Ok(10);
+        await AdvanceToPassAsync(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(3, Drain(subscription).Count);
+        IReadOnlyList<CollectedMeasurement<long>> measurements = received.GetMeasurementSnapshot();
+        Assert.Equal(3, measurements.Sum(m => m.Value));
+        Assert.All(measurements, m => Assert.Equal(source.Id.ToString(), m.Tags[S7PlusMetrics.TAG_SOURCE_ID]));
+        Assert.All(measurements, m => Assert.Equal("good", m.Tags[S7PlusMetrics.TAG_QUALITY]));
     }
 
     [Fact]

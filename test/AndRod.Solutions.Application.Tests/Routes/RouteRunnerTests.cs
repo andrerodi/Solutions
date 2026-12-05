@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
@@ -12,6 +13,8 @@ using AndRod.Solutions.Domain.DataSources;
 using AndRod.Solutions.Domain.DataSources.OpcUa;
 using AndRod.Solutions.Domain.DataTargets;
 using AndRod.Solutions.Domain.DataTargets.Mqtt;
+using AndRod.Solutions.Domain.Routes;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Ardalis.Result;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -30,6 +33,8 @@ public sealed class RouteRunnerTests : IAsyncDisposable
     private readonly MqttDataTarget _targetB = Target("Broker B");
     private readonly FakeConnectorFactory _connectors = new();
     private readonly FakePublisherFactory _publishers = new();
+    private readonly ServiceProvider _services = new ServiceCollection().AddMetrics().BuildServiceProvider();
+    private readonly RouteId _routeId = RouteId.New();
     private readonly RouteRunner _runner;
 
     public RouteRunnerTests()
@@ -38,6 +43,7 @@ public sealed class RouteRunnerTests : IAsyncDisposable
             Substitute.For<IServiceScopeFactory>(),
             new DataSourceConnectorProvider([_connectors]),
             new DataTargetPublisherProvider([_publishers]),
+            new RouteMetrics(_services.GetRequiredService<IMeterFactory>()),
             Options.Create(
                 new RouteRunnerOptions
                 {
@@ -63,6 +69,27 @@ public sealed class RouteRunnerTests : IAsyncDisposable
         await WaitUntil(() => _publishers.PublishedTo(_targetA) == 2 && _publishers.PublishedTo(_targetB) == 2);
         Assert.Equal([first, second], _publishers.For(_targetA).Published);
         Assert.Equal([first, second], _publishers.For(_targetB).Published);
+    }
+
+    [Fact]
+    public async Task Apply_CountsEveryValueOfTheSourceAsForwardedByEachOfItsRoutes()
+    {
+        RouteId other = RouteId.New();
+        using MetricCollector<long> forwarded = new(
+            _services.GetRequiredService<IMeterFactory>(),
+            RouteMetrics.METER_NAME,
+            "androd.route.datapoints.forwarded"
+        );
+
+        await _runner.ApplyAsync([new SourceDefinition(_source, [_targetA], ["Route 1", "Route 2"], [_routeId, other])]);
+        FakeConnector connector = await _connectors.NextAsync();
+        connector.Push(Point(1.0));
+        connector.Push(Point(2.0));
+
+        await WaitUntil(() => _publishers.PublishedTo(_targetA) == 2);
+        IReadOnlyList<CollectedMeasurement<long>> measurements = forwarded.GetMeasurementSnapshot();
+        Assert.Equal(2, measurements.Count(m => (string?)m.Tags[RouteMetrics.TAG_ROUTE_ID] == _routeId.Value.ToString()));
+        Assert.Equal(2, measurements.Count(m => (string?)m.Tags[RouteMetrics.TAG_ROUTE_ID] == other.Value.ToString()));
     }
 
     [Fact]
@@ -275,9 +302,13 @@ public sealed class RouteRunnerTests : IAsyncDisposable
         Assert.Equal([bad], _publishers.For(withRejectedTopic).Published);
     }
 
-    public async ValueTask DisposeAsync() => await _runner.ApplyAsync([]);
+    public async ValueTask DisposeAsync()
+    {
+        await _runner.ApplyAsync([]);
+        await _services.DisposeAsync();
+    }
 
-    private SourceDefinition Definition(params DataTarget[] targets) => new(_source, targets, ["Route 1"]);
+    private SourceDefinition Definition(params DataTarget[] targets) => new(_source, targets, ["Route 1"], [_routeId]);
 
     private DataPoint Point(double value) =>
         new(

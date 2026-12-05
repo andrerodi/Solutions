@@ -10,6 +10,7 @@
 @using AndRod.Solutions.Domain.DataSources
 @using AndRod.Solutions.Domain.DataTargets
 @using AndRod.Solutions.Domain.Routes
+@using AndRod.Solutions.Infrastructure.FlowStatistics
 @using AndRod.Solutions.Web.Components.Nodes
 @using Blazor.Diagrams
 @using Blazor.Diagrams.Components
@@ -27,6 +28,7 @@
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
 @inject PartnerHealthChecker HealthChecker
+@inject FlowCounter FlowCounter
 
 <PageTitle>Nodes · AndRod Solutions</PageTitle>
 
@@ -97,7 +99,7 @@
     private const double SOURCE_X = 0;
     private const double ROUTE_X = 380;
     private const double TARGET_X = 720;
-    private const double ROW = 150;
+    private const double ROW = 180;
 
     private BlazorDiagram _diagram = null!;
     private readonly Dictionary<string, Point> _positions = [];
@@ -141,6 +143,7 @@
         _diagram.PointerDoubleClick += OnDoubleClick;
 
         HealthChecker.Changed += OnHealthChanged;
+        FlowCounter.Updated += OnCountsUpdated;
 
         await LoadAsync();
         _fitPending = true;
@@ -167,6 +170,7 @@
     public void Dispose()
     {
         HealthChecker.Changed -= OnHealthChanged;
+        FlowCounter.Updated -= OnCountsUpdated;
         _diagram.Links.Added -= OnLinkAdded;
         _diagram.PointerDoubleClick -= OnDoubleClick;
     }
@@ -253,6 +257,7 @@
         });
 
         _firstBuild = false;
+        ApplyCounts();
         ApplyHealth();
     }
 
@@ -369,6 +374,30 @@
         foreach (NodeModel node in nodes)
         {
             node.Refresh();
+        }
+    }
+
+    // ---------------------------------------------------------------- counts
+
+    private void OnCountsUpdated() => _ = InvokeAsync(ApplyCounts);
+
+    private void ApplyCounts()
+    {
+        foreach (FlowNode node in _diagram.Nodes.OfType<FlowNode>())
+        {
+            FlowCount? count = node switch
+            {
+                SourceNode s => FlowCounter.Find(FlowPart.Source, s.Source.Id.Value),
+                RouteNode r => FlowCounter.Find(FlowPart.Route, r.Route.Id.Value),
+                TargetNode t => FlowCounter.Find(FlowPart.Target, t.Target.Id.Value),
+                _ => null,
+            };
+
+            if (count != node.Count)
+            {
+                node.Count = count;
+                node.Refresh();
+            }
         }
     }
 

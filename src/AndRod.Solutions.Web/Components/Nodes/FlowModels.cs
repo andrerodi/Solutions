@@ -2,6 +2,8 @@ using AndRod.Solutions.Application.DataSources.GetDataSources;
 using AndRod.Solutions.Application.DataTargets.GetDataTargets;
 using AndRod.Solutions.Application.Health;
 using AndRod.Solutions.Application.Routes.GetRoutes;
+using AndRod.Solutions.Infrastructure.FlowStatistics;
+using System.Globalization;
 using Blazor.Diagrams.Core.Anchors;
 using Blazor.Diagrams.Core.Geometry;
 using Blazor.Diagrams.Core.Models;
@@ -59,6 +61,9 @@ public abstract class FlowNode(Point position, IFlowActions actions) : NodeModel
     public HealthStatus? Health { get; set; }
 
     public string? HealthText { get; set; }
+
+    /// <summary>The data points that went through it since the app started; <c>null</c> if none yet.</summary>
+    public FlowCount? Count { get; set; }
 
     /// <summary>Plays the fade-in animation, delayed by this many milliseconds; <c>null</c> to not animate.</summary>
     public int? EnterDelay { get; set; }
@@ -124,6 +129,33 @@ public sealed class FlowLink : LinkModel
     public bool IsDraft { get; }
 
     public HealthStatus? Health { get; set; }
+}
+
+/// <summary>Short texts for the counts on the nodes, e.g. <c>12.4k</c> and <c>120/s</c>.</summary>
+public static class FlowCountText
+{
+    public static string Compact(long value) =>
+        value switch
+        {
+            < 1_000 => value.ToString(CultureInfo.CurrentCulture),
+            < 1_000_000 => Scaled(value / 1e3, "k"),
+            < 1_000_000_000 => Scaled(value / 1e6, "M"),
+            _ => Scaled(value / 1e9, "G"),
+        };
+
+    public static string Rate(double perSecond) =>
+        perSecond switch
+        {
+            <= 0 => "0/s",
+            < 10 => $"{perSecond.ToString("0.#", CultureInfo.CurrentCulture)}/s",
+            < 1_000 => $"{perSecond.ToString("0", CultureInfo.CurrentCulture)}/s",
+            _ => $"{Compact((long)perSecond)}/s",
+        };
+
+    /// <summary>One decimal below 100 (<c>12.4k</c>), none above (<c>124k</c>).</summary>
+    private static string Scaled(double value, string unit) =>
+        (value < 100 ? Math.Floor(value * 10) / 10 : Math.Floor(value)).ToString("0.#", CultureInfo.CurrentCulture)
+        + unit;
 }
 
 /// <summary>CSS class and text for health results.</summary>

@@ -27,10 +27,14 @@ internal sealed class SourceRun
 {
     private readonly DataSourceConnectorProvider _connectorProvider;
     private readonly DataTargetPublisherProvider _publisherProvider;
+    private readonly RouteMetrics _metrics;
     private readonly RouteRunnerOptions _options;
     private readonly ILogger _logger;
     private readonly CancellationTokenSource _stopping = new();
     private SourceDefinition _definition;
+
+    /// <summary>The metric tags of the routes of <see cref="_definition"/>; replaced with it.</summary>
+    private KeyValuePair<string, object?>[] _routeTags;
 
     /// <summary>
     /// The current outputs. Never changed in place: replaced as a whole by <see cref="UpdateTargetsAsync"/>, which
@@ -44,11 +48,14 @@ internal sealed class SourceRun
         SourceDefinition definition,
         DataSourceConnectorProvider connectorProvider,
         DataTargetPublisherProvider publisherProvider,
+        RouteMetrics metrics,
         RouteRunnerOptions options,
         ILogger logger
     )
     {
         _definition = definition;
+        _routeTags = RouteTags(definition);
+        _metrics = metrics;
         SourceVersion = definition.Source.Version;
         _connectorProvider = connectorProvider;
         _publisherProvider = publisherProvider;
@@ -64,7 +71,11 @@ internal sealed class SourceRun
     public SourceDefinition Definition
     {
         get => Volatile.Read(ref _definition);
-        set => Volatile.Write(ref _definition, value);
+        set
+        {
+            Volatile.Write(ref _definition, value);
+            Volatile.Write(ref _routeTags, RouteTags(value));
+        }
     }
 
     /// <summary>The <c>Version</c> of the source this run was started with.</summary>
@@ -78,11 +89,12 @@ internal sealed class SourceRun
         SourceDefinition definition,
         DataSourceConnectorProvider connectorProvider,
         DataTargetPublisherProvider publisherProvider,
+        RouteMetrics metrics,
         RouteRunnerOptions options,
         ILogger logger
     )
     {
-        SourceRun run = new(definition, connectorProvider, publisherProvider, options, logger);
+        SourceRun run = new(definition, connectorProvider, publisherProvider, metrics, options, logger);
 
         foreach (TargetOutput output in run._outputs)
         {
@@ -189,6 +201,9 @@ internal sealed class SourceRun
         _stopping.Dispose();
     }
 
+    private static KeyValuePair<string, object?>[] RouteTags(SourceDefinition definition) =>
+        [.. definition.RouteIds.Select(RouteMetrics.RouteTag)];
+
     private TargetOutput NewOutput(DataTarget target) => new(target, _options.BufferCapacity, _stopping.Token);
 
     private void StartPublishing(TargetOutput output) =>
@@ -256,6 +271,11 @@ internal sealed class SourceRun
 
                     await foreach (DataPoint point in connector.SubscribeAsync(stopping))
                     {
+                        foreach (KeyValuePair<string, object?> routeTag in Volatile.Read(ref _routeTags))
+                        {
+                            _metrics.RecordForwarded(routeTag);
+                        }
+
                         foreach (TargetOutput output in Volatile.Read(ref _outputs))
                         {
                             // Values below the target's minimum quality are dropped here, unless it publishes them

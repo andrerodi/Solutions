@@ -25,6 +25,7 @@ public sealed class RouteRunner(
     IServiceScopeFactory scopeFactory,
     DataSourceConnectorProvider connectorProvider,
     DataTargetPublisherProvider publisherProvider,
+    RouteMetrics metrics,
     IOptions<RouteRunnerOptions> options,
     ILogger<RouteRunner> logger
 ) : BackgroundService
@@ -136,7 +137,7 @@ public sealed class RouteRunner(
                 );
                 _runs.Add(
                     definition.Source.Id,
-                    SourceRun.Start(definition, connectorProvider, publisherProvider, _options, logger)
+                    SourceRun.Start(definition, connectorProvider, publisherProvider, metrics, _options, logger)
                 );
             }
         }

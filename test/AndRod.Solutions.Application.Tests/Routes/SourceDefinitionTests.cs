@@ -27,6 +27,7 @@ public sealed class SourceDefinitionTests
         Assert.Equal(_s1.Id, definition.Source.Id);
         Assert.Equal(new[] { _a.Id, _b.Id }.Order(), definition.Targets.Select(t => t.Id));
         Assert.Equal(["R1", "R2"], definition.RouteNames);
+        Assert.Equal([r1.Id, r2.Id], definition.RouteIds);
     }
 
     [Fact]

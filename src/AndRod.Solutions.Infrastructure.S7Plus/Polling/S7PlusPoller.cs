@@ -749,7 +749,7 @@ internal sealed class S7PlusPoller : IAsyncDisposable
 
         foreach ((PassGroup pass, Subscriber[] subscribers) in targets)
         {
-            Emit(pass.Variables, subscribers, values, down, startedAt, finishedAt);
+            Emit(pass.Group.Id.ToString(), pass.Variables, subscribers, values, down, startedAt, finishedAt);
         }
 
         return true;
@@ -824,8 +824,12 @@ internal sealed class S7PlusPoller : IAsyncDisposable
         group.LastFinished = finished;
     }
 
-    /// <summary>Writes an update of every variable whose leaves or quality changed for the subscriber.</summary>
-    private static void Emit(
+    /// <summary>
+    /// Writes an update of every variable whose leaves or quality changed for the subscriber, and counts each update
+    /// once as received, however many subscribers get it.
+    /// </summary>
+    private void Emit(
+        string sourceId,
         ResolvedVariable[] variables,
         Subscriber[] subscribers,
         IReadOnlyDictionary<string, LeafValue> values,
@@ -838,6 +842,9 @@ internal sealed class S7PlusPoller : IAsyncDisposable
         {
             return;
         }
+
+        int good = 0;
+        int bad = 0;
 
         foreach (ResolvedVariable variable in variables)
         {
@@ -879,7 +886,24 @@ internal sealed class S7PlusPoller : IAsyncDisposable
                 // Never fails while the channel is open (DropOldest); a completed one has left.
                 subscriber.Channel.Writer.TryWrite(update);
             }
+
+            if (update is null)
+            {
+                continue;
+            }
+
+            if (quality == DataQuality.Good)
+            {
+                good++;
+            }
+            else
+            {
+                bad++;
+            }
         }
+
+        _metrics.RecordReceived(sourceId, DataQuality.Good, good);
+        _metrics.RecordReceived(sourceId, DataQuality.Bad, bad);
     }
 
     /// <summary>
