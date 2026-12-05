@@ -1,18 +1,17 @@
-@* One current value of the system page: a label, the value, a line of detail and an icon colored by its state. *@
+@* One current value of the system page: a label, the value, a line of detail and an icon badge, tinted by its
+   state. *@
 
-<MudPaper Outlined Class="pa-4" Style="height: 100%">
-    <MudStack Row AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
-        <MudStack Spacing="0">
-            <MudText Typo="Typo.caption" Color="Color.Secondary">@Label</MudText>
-            <MudText Typo="Typo.h5" Color="Color">@(Value ?? "–")</MudText>
-            @if (Detail is not null)
-            {
-                <MudText Typo="Typo.caption" Color="Color.Secondary">@Detail</MudText>
-            }
-        </MudStack>
-        <MudIcon Icon="@Icon" Color="Color" Size="Size.Large" />
-    </MudStack>
-</MudPaper>
+<div class="pop-stat" style="--pop-stat: @Color.CssVar()">
+    <div class="pop-stat-body">
+        <div class="pop-stat-label">@Label</div>
+        <div class="pop-stat-value">@(Value ?? "–")</div>
+        @if (Detail is not null)
+        {
+            <div class="pop-stat-detail">@Detail</div>
+        }
+    </div>
+    <div class="pop-stat-icon"><MudIcon Icon="@Icon" /></div>
+</div>
 
 @code {
     [Parameter, EditorRequired]

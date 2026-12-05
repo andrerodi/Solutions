@@ -9,8 +9,8 @@
     SystemUsagePoint? recent = _points.LastOrDefault();
 }
 
-<MudStack Row AlignItems="AlignItems.Center" Class="mb-4">
-    <MudText Typo="Typo.h4">System</MudText>
+<MudStack Row AlignItems="AlignItems.Center" Class="mb-6" Wrap="Wrap.Wrap">
+    <PopTitle Icon="@Icons.Material.Filled.MonitorHeart" Kind="AndRod Solutions" Title="System" Large />
     <MudSpacer />
     @if (latest is not null)
     {
@@ -20,7 +20,7 @@
     }
 </MudStack>
 
-<MudGrid Spacing="3" Class="mb-3">
+<MudGrid Spacing="3" Class="mb-4">
     <MudItem xs="12" sm="6" lg="3">
         <UsageTile Label="CPU (this app)" Icon="@Icons.Material.Filled.Speed"
                    Value="@UsageFormat.Percent(recent?.Rates.ProcessCpu)"
@@ -64,22 +64,22 @@
     </MudItem>
 </MudGrid>
 
-<MudGrid Spacing="3">
+<MudGrid Spacing="4">
     <MudItem xs="12" lg="6">
-        <UsageChart Title="CPU" Labels="_labels" Format="v => UsageFormat.Percent(v)!" SuggestedMax="1"
+        <UsageChart Title="CPU" Icon="@Icons.Material.Filled.Speed" Labels="_labels" Format="v => UsageFormat.Percent(v)!" SuggestedMax="1"
                     Series="@([("This app", Series(p => p.Rates.ProcessCpu)), ("Machine", Series(p => p.Rates.MachineCpu))])" />
     </MudItem>
     <MudItem xs="12" lg="6">
-        <UsageChart Title="Memory" Labels="_labels" Format="v => UsageFormat.Bytes(v)!"
+        <UsageChart Title="Memory" Icon="@Icons.Material.Filled.Memory" Labels="_labels" Format="v => UsageFormat.Bytes(v)!"
                     Series="@([("This app", Series(p => p.Sample.WorkingSetBytes)), ("GC heap", Series(p => p.Sample.GcHeapBytes)), ("Machine", Series(p => p.Sample.MachineMemoryUsedBytes))])" />
     </MudItem>
     <MudItem xs="12" lg="6">
         @* In ms and %: the axis spans at least one unit, which in seconds or as a ratio would flatten the line. *@
-        <UsageChart Title="Thread pool delay (longest)" Labels="_labels" Format='v => v.ToString("0.#") + " ms"'
+        <UsageChart Title="Thread pool delay (longest)" Icon="@Icons.Material.Filled.HourglassBottom" Labels="_labels" Format='v => v.ToString("0.#") + " ms"'
                     Series="@([("Delay", Series(p => p.MaxDispatchDelaySeconds * 1000))])" />
     </MudItem>
     <MudItem xs="12" lg="6">
-        <UsageChart Title="GC pauses" Labels="_labels" Format='v => v.ToString("0.#") + " %"'
+        <UsageChart Title="GC pauses" Icon="@Icons.Material.Filled.PauseCircle" Labels="_labels" Format='v => v.ToString("0.#") + " %"'
                     Series="@([("Paused", Series(p => p.Rates.GcPause * 100))])" />
     </MudItem>
 </MudGrid>

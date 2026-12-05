@@ -1,6 +1,6 @@
 @* One statistic tile: a count with a label and an icon badge, tinted in its color. *@
 
-<div class="pop-stat" style="--pop-stat: @CssColor">
+<div class="pop-stat" style="--pop-stat: @Color.CssVar()">
     <div>
         <div class="pop-stat-label">@Label</div>
         <div class="pop-stat-value">@Value</div>
@@ -21,11 +21,4 @@
 
     [Parameter, EditorRequired]
     public string Icon { get; set; } = "";
-
-    private string CssColor =>
-        Color switch
-        {
-            Color.Default or Color.Inherit or Color.Transparent => "var(--mud-palette-text-disabled)",
-            _ => $"var(--mud-palette-{Color.ToString().ToLowerInvariant()})",
-        };
 }

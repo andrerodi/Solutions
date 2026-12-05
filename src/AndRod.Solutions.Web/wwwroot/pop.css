@@ -259,6 +259,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    height: 100%;
     padding: 14px 16px;
     border-radius: 14px;
     background: color-mix(in srgb, var(--pop-stat) 7%, transparent);
@@ -281,7 +282,18 @@
     font-variant-numeric: tabular-nums;
 }
 
+.pop-stat-body {
+    min-width: 0;
+}
+
+.pop-stat-detail {
+    margin-top: 2px;
+    font-size: .75rem;
+    color: var(--mud-palette-text-secondary);
+}
+
 .pop-stat-icon {
+    flex: none;
     display: grid;
     place-items: center;
     width: 44px;
