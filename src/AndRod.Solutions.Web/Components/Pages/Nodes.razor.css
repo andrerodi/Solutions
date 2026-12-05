@@ -1,13 +1,14 @@
-/* The flow board: sources (cyan) → routes (violet) → targets (amber), with health shown as a glow. */
+/* The flow board: sources (tertiary) → routes (primary) → targets (warning-lighten), with health shown as a glow.
+   All colors come from the MudBlazor palette, so they follow the theme and dark mode. */
 
 .flow-board {
-    --flow-source: #22d3ee;
-    --flow-route: #a78bfa;
-    --flow-target: #f59e0b;
-    --flow-ok: #22c55e;
-    --flow-warn: #f59e0b;
-    --flow-bad: #ef4444;
-    --flow-unknown: #94a3b8;
+    --flow-source: var(--mud-palette-tertiary);
+    --flow-route: var(--mud-palette-primary);
+    --flow-target: var(--mud-palette-warning-lighten);
+    --flow-ok: var(--mud-palette-success);
+    --flow-warn: var(--mud-palette-warning);
+    --flow-bad: var(--mud-palette-error);
+    --flow-unknown: var(--mud-palette-text-disabled);
     --flow-card: color-mix(in srgb, var(--mud-palette-surface) 88%, transparent);
     --flow-border: color-mix(in srgb, var(--mud-palette-text-primary) 10%, transparent);
 
