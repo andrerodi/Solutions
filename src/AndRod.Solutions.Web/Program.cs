@@ -44,6 +44,7 @@ builder
     .AddMqttInfrastructure()
     .AddRouteRunner(o => builder.Configuration.GetSection(RouteRunnerOptions.SECTION_NAME).Bind(o))
     .AddPartnerHealthMonitor(o => builder.Configuration.GetSection(PartnerHealthOptions.SECTION_NAME).Bind(o))
+    .AddFlowStatistics()
     .AddSystemUsage(o =>
     {
         builder.Configuration.GetSection(SystemUsageOptions.SECTION_NAME).Bind(o);
